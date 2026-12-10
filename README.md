@@ -119,17 +119,27 @@ cd tm-win-care
 10. **Accounts**: Local user inventory, user management, and Credential Manager shortcuts.
 11. **Quick Commands**: Fast launcher for 20+ Windows diagnostic applets (devmgmt, diskmgmt, perfmon, ncpa, etc.).
 12. **Backup & Restore**: View snapshot manifests and perform 1-click state rollback.
-13. **Windows Update Management**: Audited Windows Update state inspection, pause/resume, policy plans with verify and restore.
+13. **Windows Update Management**: Read-only audit of update policies, services (`wuauserv`, `BITS`, `UsoSvc`) and scheduled tasks, plus named modes: **[4] Recommended Update Configuration** (writes `AUOptions=4` / `NoAutoUpdate=0`, keeping automatic security updates on), **[5] Disable Automatic Updates (Advanced)** (policy-only: `NoAutoUpdate=1` / `AUOptions=1`), **[6] Disable Windows Update (Temporary / High Risk)** (stops and disables the three services and four update tasks, no files deleted) and **[7] Restore Windows Update Defaults** (rolls back the newest `WU_*` snapshot and verifies it). Pause only opens Windows Settings — TM-WinCare writes no pause values. Every mode is refused without admin and when update state is centrally managed (domain-joined, WSUS, MDM or Group Policy). **Windows Update disabling is never part of the default or safe optimization profiles**, and no update component, service binary or file is ever deleted.
 
 ---
 
 ## 🔑 Fast License & IT Inventory Feature (`Check_License_Pro`)
 
 A dedicated utility tailored for IT technicians deploying or auditing company workstations:
-- Decodes **full 25-character product keys** for Windows and Microsoft Office from Registry, DigitalProductId, BackupProductKey, and BIOS ACPI MSDM tables.
-- Retrieves Motherboard UUID, Model, and Serial Number via CIM.
-- Exports records to **CSV (Appended)**, **TXT**, and **JSON**.
-- **Syncs directly to Google Sheets API** or opens prefilled **Google Forms** for instant enterprise IT inventory tracking.
+- Scans Windows licence state plus Motherboard UUID, Model and Serial Number via CIM, and collects Windows and Office licence records from the Registry, DigitalProductId, BackupProductKey and the BIOS ACPI MSDM table.
+- **Full product keys are masked by default** (`*****-*****-*****-*****-XXXXX`). Printing or exporting full keys is opt-in: each flow asks for `Y` and then requires the literal word `FULL`. The Sheets payload also carries a full-key option that is off unless a caller explicitly turns it on — the shipped client never does, so synced rows stay masked.
+- **Office full-key recovery is best-effort.** Office publishes only the last five characters of its keys, so a full key is attached only when exactly one recovered key matches that suffix. Two licences sharing a suffix are reported as `Ambiguous` and never auto-resolved; no full key is guessed.
+- Device identity is a **device ID, not the hostname**: the system UUID, else a SHA-256 hash of board serial + manufacturer + model, else a persistent local GUID. Renaming a PC keeps the same row; two PCs sharing a hostname stay two rows.
+- Exports records to **CSV** (one row per licence record), **TXT**, and **JSON**.
+- **Syncs to Google Sheets with schema v2** — four tabs (`Devices`, `ScanHistory`, `Licenses`, `SyncEvents`), one device row per machine and one history row per scan — or opens prefilled **Google Forms**.
+
+### Standalone, verified removal
+Key removal is no longer a fire-and-forget `slmgr` / `ospp` call:
+- **Windows**: `slmgr /upk` + `/cpky`, then the licensing store is re-read and the operation is reported as failed if a partial key or an activated licence still remains. Removal never claims that `/upk` erases an OEM firmware key or a digital entitlement — both survive it, and the UI says so.
+- **Office**: `ospp /unpkey` only supports the last five characters, so a suffix shared by two licences is refused instead of risking the wrong key. Success is verified against the licence store, not the command's own message.
+
+### Google Sheets endpoint, deployment and migration
+The Apps Script web app writes schema v2 into the four tabs above and keeps the legacy `Danh_Sach_May` tab read-only as a rollback copy. Deployment steps, the operator notes, the response-status table and the one-time `migrateLegacyRows` runbook live in [`app-scripts/README.md`](app-scripts/README.md).
 
 ---
 
@@ -140,6 +150,7 @@ tm-win-care/
 ├── config/              # Application settings (app.json)
 ├── data/                # JSON catalogs (quick-commands, profiles, cleanup targets)
 ├── dist/                # Packaged distribution files (AIO scripts, ZIP)
+├── app-scripts/         # Google Apps Script schema-v2 endpoint + migration runbook
 ├── docs/                # Architecture specifications & Vietnamese documentation
 │   ├── README.vi.md     # Tài liệu Tiếng Việt
 │   └── TM-WinCare-Architecture-v1.2.md
@@ -159,10 +170,16 @@ tm-win-care/
 
 ## 🧪 Testing & Verification
 
-Run the built-in automated test suite:
+Run the built-in automated test suites (expected 7 / 13 / 19 / 9 assertions):
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& { & .\tests\Unit\CoreTests.ps1; & .\tests\Unit\ModuleTests.ps1; & .\tests\Unit\LicenseTests.ps1; & .\tests\Unit\UpdateManagerTests.ps1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Unit\CoreTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Unit\ModuleTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Unit\LicenseTests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Unit\UpdateManagerTests.ps1
 ```
+
+### Manual verification still required
+The automated suites never touch live state: they do not apply Windows Update policies, change service start modes, remove a licence, or write to a real sheet. Before a release, run [`.superpowers/sdd/2026-12-10-tm-wincare-audit-upgrade/manual-smoke-checklist.md`](.superpowers/sdd/2026-12-10-tm-wincare-audit-upgrade/manual-smoke-checklist.md) on a real Windows 10 and a real Windows 11 machine.
 
 ---
 
