@@ -88,7 +88,8 @@ Assert-Test -Name "Restore selects only TM-WinCare update snapshots" -TestBlock 
     $backups = @(
         [pscustomobject]@{ Id = "2026-01-01_000000"; TaskId = "AUTO_OPT_FULL" },
         [pscustomobject]@{ Id = "2026-01-02_000000"; TaskId = "WU_RECOMMENDED" },
-        [pscustomobject]@{ Id = "2026-01-03_000000"; TaskId = "WU_DISABLE_ADVANCED" })
+        [pscustomobject]@{ Id = "2026-01-03_000000"; TaskId = "WU_DISABLE_ADVANCED" },
+        [pscustomobject]@{ Id = "2026-01-04_000000"; TaskId = "AUTO_OPT_FULL" })
     $pick = Get-TMWindowsUpdateBackup -Backups $backups
     return ($pick.Id -eq "2026-01-03_000000")
 }
@@ -97,6 +98,41 @@ Assert-Test -Name "Safe optimization profiles never disable updates" -TestBlock 
     $profiles = Get-Content (Join-Path $PSScriptRoot "../../data/optimization-profiles/profiles.json") -Raw | ConvertFrom-Json
     $bad = $profiles | Where-Object { ($_ | ConvertTo-Json -Depth 8) -match "NoAutoUpdate|wuauserv|Disable.*Update" }
     return ($null -eq $bad)
+}
+
+Assert-Test -Name "Applicable plan keeps only update entries the machine has" -TestBlock {
+    $p = Get-TMWindowsUpdatePlan -Mode Advanced
+    $state = [pscustomobject]@{
+        Services = @(
+            [pscustomobject]@{ Name = "wuauserv"; StartMode = "Manual"; Status = "Stopped" })
+        Tasks = @(
+            [pscustomobject]@{ Path = "\Microsoft\Windows\WindowsUpdate\"; Name = "Scheduled Start"; Enabled = $true },
+            [pscustomobject]@{ Path = "\Microsoft\Windows\UpdateOrchestrator\"; Name = "Schedule Scan"; Enabled = $true })
+    }
+    $filtered = Select-TMWindowsUpdateApplicablePlan -Plan $p -State $state
+    if ($filtered.Services.Count -ne 1 -or $filtered.Tasks.Count -ne 2) { return $false }
+    $disabledState = [pscustomobject]@{
+        Services = @(
+            [pscustomobject]@{ Name = "wuauserv"; StartMode = "Disabled"; Status = "Stopped" })
+        Tasks = @(
+            [pscustomobject]@{ Path = "\Microsoft\Windows\WindowsUpdate\"; Name = "Scheduled Start"; Enabled = $false },
+            [pscustomobject]@{ Path = "\Microsoft\Windows\UpdateOrchestrator\"; Name = "Schedule Scan"; Enabled = $false })
+    }
+    return (Test-TMWindowsUpdatePlanApplied -Plan $filtered -State $disabledState).Applied
+}
+
+Assert-Test -Name "Restore verification compares the manifest with observed state" -TestBlock {
+    $manifest = [pscustomobject]@{
+        registry = @([pscustomobject]@{ path = "x"; name = "AUOptions"; existed = $true; oldValue = 2 })
+        services = @()
+        tasks = @()
+    }
+    $badState = [pscustomobject]@{ NoAutoUpdate = 0; AUOptions = 4; Services = @(); Tasks = @() }
+    $bad = Test-TMWindowsUpdateRestoreApplied -Manifest $manifest -State $badState
+    if ($bad.Applied -ne $false -or $bad.Mismatches -notmatch "AUOptions") { return $false }
+    $goodState = [pscustomobject]@{ NoAutoUpdate = 0; AUOptions = 2; Services = @(); Tasks = @() }
+    $good = Test-TMWindowsUpdateRestoreApplied -Manifest $manifest -State $goodState
+    return ($good.Applied -eq $true)
 }
 
 Write-Host "---------------------------------------------------------" -ForegroundColor DarkGray

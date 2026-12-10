@@ -136,7 +136,17 @@ function Test-TMWindowsUpdateCentrallyManaged {
     } elseif ($State.MdmManaged) {
         $reason = "Device is MDM managed"
     } elseif ($State.PoliciesPresent -and @($State.PoliciesPresent).Count -gt 0) {
-        $reason = "Windows Update policies present: $(@($State.PoliciesPresent) -join ', ')"
+        $parts = @()
+        foreach ($name in @($State.PoliciesPresent)) {
+            if ($name -eq "AUOptions" -and $null -ne $State.AUOptions) {
+                $parts += "AUOptions=$($State.AUOptions)"
+            } elseif ($name -eq "NoAutoUpdate" -and $null -ne $State.NoAutoUpdate) {
+                $parts += "NoAutoUpdate=$($State.NoAutoUpdate)"
+            } else {
+                $parts += "$name"
+            }
+        }
+        $reason = "Windows Update policies present: $($parts -join ', ')"
     }
 
     return [PSCustomObject]@{
@@ -233,15 +243,87 @@ function Test-TMWindowsUpdatePlanApplied {
     }
 }
 
-function Get-TMWindowsUpdateBackup {
+function Get-TMWindowsUpdateBackupCandidates {
     param (
         [object[]]$Backups
     )
     if ($null -eq $Backups) { $Backups = @(Get-TMBackupList) }
 
-    $candidates = @($Backups | Where-Object { $_.TaskId -like "WU_*" } | Sort-Object -Property Id -Descending)
+    return @($Backups | Where-Object { $_.TaskId -like "WU_*" } |
+        Where-Object { -not $_.Path -or -not (Test-Path (Join-Path $_.Path ".restored")) } |
+        Sort-Object -Property Id -Descending)
+}
+
+function Get-TMWindowsUpdateBackup {
+    param (
+        [object[]]$Backups
+    )
+    $candidates = @(Get-TMWindowsUpdateBackupCandidates -Backups $Backups)
     if ($candidates.Count -eq 0) { return $null }
     return $candidates[0]
+}
+
+function Select-TMWindowsUpdateApplicablePlan {
+    param (
+        [object]$Plan,
+        [object]$State
+    )
+
+    $services = @()
+    foreach ($entry in @($Plan.Services)) {
+        if (@($State.Services | Where-Object { $_.Name -eq $entry.Name }).Count -gt 0) { $services += $entry }
+    }
+
+    $tasks = @()
+    foreach ($entry in @($Plan.Tasks)) {
+        if (@($State.Tasks | Where-Object { $_.Path -eq $entry.Path -and $_.Name -eq $entry.Name }).Count -gt 0) { $tasks += $entry }
+    }
+
+    return [PSCustomObject]@{
+        Mode = $Plan.Mode
+        Registry = @($Plan.Registry)
+        Services = @($services)
+        Tasks = @($tasks)
+    }
+}
+
+function Test-TMWindowsUpdateRestoreApplied {
+    param (
+        [object]$Manifest,
+        [object]$State
+    )
+
+    $mismatches = @()
+
+    foreach ($item in @($Manifest.registry)) {
+        if (-not $item.name) { continue }
+        if (-not $State.PSObject.Properties[$item.name]) { continue }
+        $current = $State.$($item.name)
+        if ([bool]$item.existed) {
+            if ($item.name -eq "AUOptions" -or $item.name -eq "NoAutoUpdate") {
+                if ($null -eq $current -or [int]$current -ne [int]$item.oldValue) { $mismatches += $item.name }
+            } elseif ("$current" -ne "$($item.oldValue)") {
+                $mismatches += $item.name
+            }
+        } elseif ($null -ne $current -and "$current" -ne "0") {
+            $mismatches += $item.name
+        }
+    }
+
+    foreach ($item in @($Manifest.services)) {
+        $observed = @($State.Services | Where-Object { $_.Name -eq $item.name }) | Select-Object -First 1
+        if (-not $observed -or "$($observed.StartMode)" -ne "$($item.startMode)") { $mismatches += $item.name }
+    }
+
+    foreach ($item in @($Manifest.tasks)) {
+        $observed = @($State.Tasks | Where-Object { $_.Path -eq $item.path -and $_.Name -eq $item.name }) | Select-Object -First 1
+        if (-not $observed -or [bool]$observed.Enabled -ne [bool]$item.enabled) { $mismatches += $item.name }
+    }
+
+    return [PSCustomObject]@{
+        Applied = ($mismatches.Count -eq 0)
+        Mismatches = ($mismatches -join ", ")
+    }
 }
 
 function Show-TMWindowsUpdateStateSummary {
@@ -324,6 +406,7 @@ function Invoke-TMWindowsUpdatePlan {
     $managed = Test-TMWindowsUpdateCentrallyManaged -State $state
     if ($managed.Managed) {
         Write-ErrorMessage "Windows Update is centrally managed: $($managed.Reason). Nothing was changed."
+        Write-InfoMessage "If these values were set by TM-WinCare, run [7] Restore Windows Update Defaults first; if they come from Group Policy, WSUS or MDM, this mode is unavailable on this machine."
         return $false
     }
 
@@ -332,6 +415,19 @@ function Invoke-TMWindowsUpdatePlan {
         Write-SkipMessage "$TaskName cancelled by user."
         return $false
     }
+
+    $applicable = Select-TMWindowsUpdateApplicablePlan -Plan $plan -State $state
+    foreach ($entry in @($plan.Services)) {
+        if (@($applicable.Services | Where-Object { $_.Name -eq $entry.Name }).Count -eq 0) {
+            Write-InfoMessage "Skipping service $($entry.Name): not present on this machine and therefore already not running."
+        }
+    }
+    foreach ($entry in @($plan.Tasks)) {
+        if (@($applicable.Tasks | Where-Object { $_.Path -eq $entry.Path -and $_.Name -eq $entry.Name }).Count -eq 0) {
+            Write-InfoMessage "Skipping task $($entry.Path)$($entry.Name): not present on this machine and therefore already not running."
+        }
+    }
+    $plan = $applicable
 
     $session = New-TMBackupSession -TaskId $TaskId -Description "Backup prior to $TaskName"
     $backupFailed = $false
@@ -345,12 +441,14 @@ function Invoke-TMWindowsUpdatePlan {
         if (-not (Backup-ScheduledTaskState -Session $session -TaskPath $entry.Path -TaskName $entry.Name)) { $backupFailed = $true }
     }
     if ($backupFailed) {
+        try { Remove-Item -Path $session.Directory -Recurse -Force } catch {}
         Write-ErrorMessage "Backup incomplete. Nothing was applied."
         return $false
     }
 
     $backupId = Save-TMBackupSession -Session $session
     if ($null -eq $backupId) {
+        try { Remove-Item -Path $session.Directory -Recurse -Force } catch {}
         Write-ErrorMessage "Backup could not be saved. Nothing was applied."
         return $false
     }
@@ -387,7 +485,9 @@ function Invoke-TMWindowsUpdatePlan {
         Write-Host "[+] verified: $TaskName applied and observed." -ForegroundColor Green
         return $true
     }
-    Write-ErrorMessage "Verification failed. Mismatches: $($verify.Mismatches)"
+    foreach ($mismatch in ($verify.Mismatches -split ", ")) {
+        Write-ErrorMessage "Mismatch: $mismatch"
+    }
     Write-InfoMessage "Roll back with [7] Restore Windows Update Defaults (backup $backupId)."
     return $false
 }
@@ -433,8 +533,39 @@ function Restore-TMWindowsUpdateDefaults {
         return $false
     }
 
-    Show-TMWindowsUpdateStateSummary -State (Get-TMWindowsUpdateState)
+    $state = Get-TMWindowsUpdateState
+    Show-TMWindowsUpdateStateSummary -State $state
+
+    $manifest = $null
+    try {
+        $manifest = Get-Content -Path (Join-Path $backup.Path "manifest.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {}
+    if ($null -eq $manifest) {
+        Write-ErrorMessage "Could not read the manifest for backup $($backup.Id); restore was not verified."
+        return $false
+    }
+
+    $verify = Test-TMWindowsUpdateRestoreApplied -Manifest $manifest -State $state
+    if (-not $verify.Applied) {
+        foreach ($mismatch in ($verify.Mismatches -split ", ")) {
+            Write-ErrorMessage "Mismatch: $mismatch"
+        }
+        Write-ErrorMessage "Restore verification failed for backup $($backup.Id)."
+        return $false
+    }
+
+    if ($backup.Path) {
+        try { New-Item -ItemType File -Path (Join-Path $backup.Path ".restored") -Force | Out-Null } catch {}
+    }
+    Write-Host "[+] verified: Windows Update settings restored from $($backup.Id)." -ForegroundColor Green
     Write-InfoMessage "Restore returns only the values TM-WinCare changed; other settings were not touched."
+
+    $remaining = @(Get-TMWindowsUpdateBackupCandidates)
+    if ($remaining.Count -gt 0) {
+        Write-InfoMessage "$($remaining.Count) older Windows Update snapshot(s) remain. Run [7] again to step further back."
+    } else {
+        Write-InfoMessage "No older Windows Update snapshots remain."
+    }
     return $true
 }
 
