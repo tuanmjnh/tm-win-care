@@ -550,6 +550,507 @@ function appendSyncEvent_(ss, payload, decision, rowRef) {
 }
 
 // ---------------------------------------------------------------------------
+// Legacy "Danh_Sach_May" -> schema v2 migration (dry-run first)
+// ---------------------------------------------------------------------------
+
+// Header aliases actually used by the unversioned legacy tab. First match wins.
+const LEGACY_ALIASES = {
+  computerName: ["Ten_May", "Tên máy tính (Ten_May)", "Tên máy tính", "Computer_Name"],
+  uuid: ["UUID_Mainboard", "UUID Mainboard", "System_UUID", "UUID"],
+  boardModel: ["Model_Mainboard", "Hãng & Model Mainboard", "Computer_Model"],
+  boardSerial: ["Serial_Mainboard", "Serial Mainboard", "Baseboard_Serial"],
+  windowsVersion: ["Phien_Ban_Win", "Phiên bản Windows", "Windows_Version"],
+  windowsStatus: ["Trang_Thai_Win", "Trạng thái Windows", "Windows_License_Status"],
+  windowsPartialKey: ["Key_Win_5_Cuoi", "5 ký tự cuối Key Windows", "Windows_Partial_Key"],
+  officeVersion: ["Phien_Ban_Office", "Phiên bản Office", "Office_Version"],
+  officeStatus: ["Trang_Thai_Office", "Trạng thái Office"],
+  officePartialKey: ["Key_Office_5_Cuoi", "5 ký tự cuối Key Office"],
+  source: ["Nguon_Nhap", "Nguồn nhập", "Inventory_Source"],
+  notes: ["Ghi_Chu", "Ghi chú", "Notes"],
+  timestamp: ["Thoi_Gian_Check", "Thời gian check", "Timestamp"],
+};
+
+const LEGACY_CONCEPTS = {
+  computerName: "computer name",
+  uuid: "system UUID",
+  boardModel: "board model",
+  boardSerial: "board serial",
+  windowsVersion: "Windows version",
+  windowsStatus: "Windows licence status",
+  windowsPartialKey: "Windows partial key",
+  officeVersion: "Office version",
+  officeStatus: "Office licence status",
+  officePartialKey: "Office partial key",
+  source: "inventory source",
+  notes: "notes",
+  timestamp: "scan timestamp",
+};
+
+function findAliasColumn_(map, aliases) {
+  for (let i = 0; i < aliases.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(map, aliases[i])) {
+      return map[aliases[i]];
+    }
+  }
+  return -1;
+}
+
+function isBlankText_(value) {
+  return text_(value).trim() === "";
+}
+
+// Mirrors Test-PlaceholderIdentifier in LicenseModel.ps1.
+function isPlaceholderIdentifier_(value) {
+  const normalized = text_(value).trim().toUpperCase();
+  if (!normalized) {
+    return true;
+  }
+  const placeholders = [
+    "N/A",
+    "NA",
+    "UNKNOWN",
+    "NONE",
+    "DEFAULT STRING",
+    "TO BE FILLED BY O.E.M.",
+  ];
+  if (placeholders.indexOf(normalized) !== -1) {
+    return true;
+  }
+  const hex = normalized.replace(/-/g, "");
+  if (/^0+$/.test(hex) && normalized.replace(/[0-9A-F-]/g, "") === "") {
+    return true;
+  }
+  return false;
+}
+
+// Returns the .NET "D" form (lowercase, hyphenated) or "" when not a UUID.
+function canonicalUuid_(value) {
+  if (isPlaceholderIdentifier_(value)) {
+    return "";
+  }
+  const compact = text_(value)
+    .trim()
+    .replace(/^\{/, "")
+    .replace(/\}$/, "")
+    .replace(/\s+/g, "");
+  if (!/^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$/.test(compact)) {
+    return "";
+  }
+  const hex = compact.replace(/-/g, "").toLowerCase();
+  if (/^0+$/.test(hex)) {
+    return "";
+  }
+  return (
+    hex.slice(0, 8) +
+    "-" +
+    hex.slice(8, 12) +
+    "-" +
+    hex.slice(12, 16) +
+    "-" +
+    hex.slice(16, 20) +
+    "-" +
+    hex.slice(20)
+  );
+}
+
+function sha256Hex_(value) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value);
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const byte = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
+    hex += (byte < 16 ? "0" : "") + byte.toString(16);
+  }
+  return hex;
+}
+
+// Migration-only ladder: UUID, then HW (legacy serial|model, no manufacturer),
+// then nothing (the caller falls back to LEGACY:<row> and skips the row).
+function legacyDeviceId_(uuid, serial, model) {
+  const canonical = canonicalUuid_(uuid);
+  if (canonical) {
+    return "UUID:" + canonical;
+  }
+  if (!isPlaceholderIdentifier_(serial)) {
+    const fingerprint =
+      text_(serial).trim().toLowerCase() + "|" + text_(model).trim().toLowerCase();
+    return "HW:" + sha256Hex_(fingerprint);
+  }
+  return "";
+}
+
+function looksLikeDateValue_(value) {
+  if (Object.prototype.toString.call(value) === "[object Date]") {
+    return true;
+  }
+  const raw = text_(value).trim();
+  if (!raw) {
+    return false;
+  }
+  return /^\d{4}-\d{1,2}-\d{1,2}/.test(raw) || /^\d{1,2}\/\d{1,2}\/\d{4}/.test(raw);
+}
+
+function legacyCell_(row, column) {
+  if (column === undefined || column < 0 || column >= row.length) {
+    return "";
+  }
+  return text_(row[column]).trim();
+}
+
+function legacyCellRaw_(row, column) {
+  if (column === undefined || column < 0 || column >= row.length) {
+    return "";
+  }
+  const value = row[column];
+  return value instanceof Date ? value : text_(value).trim();
+}
+
+function legacyRowFields_(row, columns) {
+  return {
+    computerName: legacyCell_(row, columns.computerName),
+    uuid: legacyCell_(row, columns.uuid),
+    boardModel: legacyCell_(row, columns.boardModel),
+    boardSerial: legacyCell_(row, columns.boardSerial),
+    windowsVersion: legacyCell_(row, columns.windowsVersion),
+    windowsStatus: legacyCell_(row, columns.windowsStatus),
+    windowsPartialKey: legacyCell_(row, columns.windowsPartialKey),
+    officeVersion: legacyCell_(row, columns.officeVersion),
+    officeStatus: legacyCell_(row, columns.officeStatus),
+    officePartialKey: legacyCell_(row, columns.officePartialKey),
+    source: legacyCell_(row, columns.source),
+    notes: legacyCell_(row, columns.notes),
+    timestamp: legacyCellRaw_(row, columns.timestamp),
+  };
+}
+
+function allLegacyFieldsBlank_(fields) {
+  const names = Object.keys(fields);
+  for (let i = 0; i < names.length; i++) {
+    if (!isBlankText_(fields[names[i]])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isBlankMarker_(value) {
+  const raw = text_(value).trim();
+  return !raw || /^(n\/a|na|none|unknown|-)$/i.test(raw);
+}
+
+function legacyOfficeInstalled_(version, status) {
+  if (isBlankMarker_(version) && isBlankMarker_(status)) {
+    return "No";
+  }
+  const combined = (text_(version) + " " + text_(status)).toLowerCase();
+  if (
+    combined.indexOf("chua cai") !== -1 ||
+    combined.indexOf("chưa cài") !== -1 ||
+    combined.indexOf("not installed") !== -1
+  ) {
+    return "No";
+  }
+  return "Yes";
+}
+
+function legacyHardwareSummary_(model, serial) {
+  const parts = [];
+  const board = text_(model).trim();
+  const boardSerial = text_(serial).trim();
+  if (board) {
+    parts.push("Board: " + board);
+  }
+  if (boardSerial) {
+    parts.push("Serial: " + boardSerial);
+  }
+  return parts.join(" | ");
+}
+
+function legacyDeviceFields_(fields, deviceId, scanId) {
+  return {
+    Device_ID: deviceId,
+    First_Seen_At: fields.timestamp,
+    Last_Seen_At: fields.timestamp,
+    Computer_Name: fields.computerName,
+    System_UUID: canonicalUuid_(fields.uuid),
+    Baseboard_Model: fields.boardModel,
+    Windows_Version: fields.windowsVersion,
+    Windows_License_Status: fields.windowsStatus,
+    Windows_Partial_Key: fields.windowsPartialKey,
+    Office_Installed: legacyOfficeInstalled_(fields.officeVersion, fields.officeStatus),
+    Office_Product_Summary: fields.officeVersion,
+    Inventory_Source: "Legacy import",
+    Last_Scan_ID: scanId,
+    Notes: fields.notes,
+    Schema_Version: SCHEMA_VERSION,
+  };
+}
+
+function legacyHistoryFields_(fields, deviceId, scanId) {
+  return {
+    Scan_ID: scanId,
+    Device_ID: deviceId,
+    Scanned_At: fields.timestamp,
+    Computer_Name: fields.computerName,
+    Windows_License_Status: fields.windowsStatus,
+    Windows_Partial_Key: fields.windowsPartialKey,
+    Office_License_Count: 0,
+    Office_License_Summary: fields.officeVersion,
+    Hardware_Summary: legacyHardwareSummary_(fields.boardModel, fields.boardSerial),
+    Sync_Status: "migrated",
+    Client_Version: "legacy",
+    Schema_Version: SCHEMA_VERSION,
+  };
+}
+
+// One-time backfill. dryRun defaults to true; pass false explicitly to write.
+function migrateLegacyRows(dryRun) {
+  const dry = dryRun !== false;
+  const report = {
+    dryRun: dry,
+    scanned: 0,
+    mapped: 0,
+    skipped: 0,
+    written: 0,
+    duplicateDeviceIds: [],
+    conflicts: [],
+  };
+  function finish() {
+    Logger.log(
+      "Legacy migration dryRun=" +
+        dry +
+        ": scanned=" +
+        report.scanned +
+        ", mapped=" +
+        report.mapped +
+        ", skipped=" +
+        report.skipped +
+        ", written=" +
+        report.written +
+        ", duplicates=" +
+        report.duplicateDeviceIds.length +
+        ", conflicts=" +
+        report.conflicts.length,
+    );
+    return report;
+  }
+
+  const ss = SpreadsheetApp.openByUrl(SS_URL);
+  const legacy = ss.getSheetByName(SHEET_NAME);
+  if (!legacy) {
+    report.conflicts.push('Tab "' + SHEET_NAME + '" is missing; nothing to migrate.');
+    return finish();
+  }
+
+  // Read-only: one data read, plus the header row through getHeaderMap_.
+  const values = legacy.getDataRange().getValues();
+  const legacyMap = getHeaderMap_(legacy);
+  if (values.length < 2) {
+    return finish();
+  }
+
+  const columns = {};
+  const missing = [];
+  const conceptNames = Object.keys(LEGACY_ALIASES);
+  for (let i = 0; i < conceptNames.length; i++) {
+    const concept = conceptNames[i];
+    const column = findAliasColumn_(legacyMap, LEGACY_ALIASES[concept]);
+    columns[concept] = column;
+    if (column < 0) {
+      missing.push(concept);
+    }
+  }
+  // Fallback for the legacy timestamp: the first column, when it holds dates.
+  if (columns.timestamp < 0) {
+    for (let r = 1; r < values.length; r++) {
+      if (looksLikeDateValue_(values[r].length ? values[r][0] : "")) {
+        columns.timestamp = 0;
+        missing.splice(missing.indexOf("timestamp"), 1);
+        break;
+      }
+    }
+  }
+  for (let i = 0; i < missing.length; i++) {
+    const concept = missing[i];
+    report.conflicts.push(
+      'Missing legacy column for "' +
+        LEGACY_CONCEPTS[concept] +
+        '"; tried: ' +
+        LEGACY_ALIASES[concept].join(", ") +
+        ". Field left blank for every row.",
+    );
+  }
+
+  const devicesSheet = ss.getSheetByName("Devices");
+  const historySheet = ss.getSheetByName("ScanHistory");
+  if (!devicesSheet || !historySheet) {
+    report.conflicts.push(
+      'Devices and ScanHistory tabs are required; run setupSchemaV2 first. Nothing was migrated.',
+    );
+    return finish();
+  }
+  let devicesMap;
+  let historyMap;
+  try {
+    devicesMap = getHeaderMap_(devicesSheet, SCHEMA_V2.Devices);
+    historyMap = getHeaderMap_(historySheet, SCHEMA_V2.ScanHistory);
+  } catch (err) {
+    report.conflicts.push(
+      "Cannot migrate: " +
+        (err && err.message ? String(err.message) : String(err)) +
+        ". Run setupSchemaV2 first; nothing was migrated.",
+    );
+    return finish();
+  }
+
+  const existingDeviceIds = {};
+  const deviceLastRow = devicesSheet.getLastRow();
+  if (deviceLastRow > 1) {
+    const ids = devicesSheet
+      .getRange(2, devicesMap["Device_ID"] + 1, deviceLastRow - 1, 1)
+      .getValues();
+    for (let i = 0; i < ids.length; i++) {
+      const id = text_(ids[i][0]).trim();
+      if (id) {
+        existingDeviceIds[id] = true;
+      }
+    }
+  }
+  const existingScanIds = {};
+  const historyLastRow = historySheet.getLastRow();
+  if (historyLastRow > 1) {
+    const ids = historySheet
+      .getRange(2, historyMap["Scan_ID"] + 1, historyLastRow - 1, 1)
+      .getValues();
+    for (let i = 0; i < ids.length; i++) {
+      const id = text_(ids[i][0]).trim();
+      if (id) {
+        existingScanIds[id] = true;
+      }
+    }
+  }
+
+  const idsByRow = {};
+  const accepted = [];
+  for (let r = 1; r < values.length; r++) {
+    const rowNumber = r + 1;
+    const row = values[r] || [];
+    report.scanned += 1;
+    const fields = legacyRowFields_(row, columns);
+    if (allLegacyFieldsBlank_(fields)) {
+      report.skipped += 1;
+      continue;
+    }
+
+    let deviceId = legacyDeviceId_(fields.uuid, fields.boardSerial, fields.boardModel);
+    if (!deviceId) {
+      deviceId = "LEGACY:" + rowNumber;
+      if (!Object.prototype.hasOwnProperty.call(idsByRow, deviceId)) {
+        idsByRow[deviceId] = [rowNumber];
+      }
+      report.skipped += 1;
+      report.conflicts.push(
+        "Row " +
+          rowNumber +
+          " unresolved: no valid UUID or board serial, so Device_ID " +
+          deviceId +
+          " was not migrated.",
+      );
+      continue;
+    }
+
+    if (deviceId.indexOf("HW:") === 0) {
+      report.conflicts.push(
+        "Row " +
+          rowNumber +
+          ": Device_ID " +
+          deviceId +
+          " is legacy-only (hashed from serial|model; the legacy tab has no baseboard manufacturer) and will not merge with a future schema v2 scan of the same PC.",
+      );
+    }
+
+    report.mapped += 1;
+    const scanId = "MIGRATED:" + rowNumber;
+    if (Object.prototype.hasOwnProperty.call(idsByRow, deviceId)) {
+      idsByRow[deviceId].push(rowNumber);
+    } else {
+      idsByRow[deviceId] = [rowNumber];
+    }
+
+    if (Object.prototype.hasOwnProperty.call(existingScanIds, scanId)) {
+      report.skipped += 1;
+      report.conflicts.push(
+        "Row " + rowNumber + ": Scan_ID " + scanId + " is already in ScanHistory; skipped.",
+      );
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(existingDeviceIds, deviceId)) {
+      report.skipped += 1;
+      report.conflicts.push(
+        "Row " +
+          rowNumber +
+          ": Device_ID " +
+          deviceId +
+          " already exists in Devices; left untouched.",
+      );
+      continue;
+    }
+
+    accepted.push({ rowNumber: rowNumber, deviceId: deviceId, scanId: scanId, fields: fields });
+  }
+
+  const legacyIds = Object.keys(idsByRow);
+  for (let i = 0; i < legacyIds.length; i++) {
+    if (idsByRow[legacyIds[i]].length > 1) {
+      report.duplicateDeviceIds.push({
+        deviceId: legacyIds[i],
+        rows: idsByRow[legacyIds[i]].slice(),
+      });
+    }
+  }
+
+  if (dry) {
+    return finish();
+  }
+  if (report.duplicateDeviceIds.length > 0) {
+    report.conflicts.push(
+      "Duplicate Device_IDs found in the legacy tab (" +
+        report.duplicateDeviceIds.length +
+        "). Nothing was written; resolve the duplicate rows and re-run the dry run first.",
+    );
+    return finish();
+  }
+  if (accepted.length === 0) {
+    return finish();
+  }
+
+  try {
+    const deviceMatrix = [];
+    const historyMatrix = [];
+    for (let i = 0; i < accepted.length; i++) {
+      const entry = accepted[i];
+      deviceMatrix.push(buildRow_(devicesMap, legacyDeviceFields_(entry.fields, entry.deviceId, entry.scanId)));
+      historyMatrix.push(buildRow_(historyMap, legacyHistoryFields_(entry.fields, entry.deviceId, entry.scanId)));
+    }
+    devicesSheet
+      .getRange(devicesSheet.getLastRow() + 1, 1, deviceMatrix.length, deviceMatrix[0].length)
+      .setValues(deviceMatrix);
+    historySheet
+      .getRange(historySheet.getLastRow() + 1, 1, historyMatrix.length, historyMatrix[0].length)
+      .setValues(historyMatrix);
+    SpreadsheetApp.flush();
+    report.written = accepted.length;
+  } catch (err) {
+    report.conflicts.push(
+      "Migration write failed: " +
+        (err && err.message ? String(err.message) : String(err)) +
+        ". Re-run the dry run and check the tabs.",
+    );
+    report.written = 0;
+  }
+  return finish();
+}
+
+// ---------------------------------------------------------------------------
 // Web app endpoints
 // ---------------------------------------------------------------------------
 

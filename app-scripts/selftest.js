@@ -3,6 +3,7 @@
 "use strict";
 
 const assert = require("assert");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
@@ -119,6 +120,16 @@ class FakeSheet {
 
   setFrozenRows(count) {
     this.frozenRows = count;
+  }
+
+  getDataRange() {
+    return new FakeRange(
+      this,
+      1,
+      1,
+      Math.max(this.getLastRow(), 1),
+      Math.max(this.getLastColumn(), 1),
+    );
   }
 
   // Test helper: returns all data rows (header excluded) as arrays.
@@ -242,6 +253,13 @@ function loadEndpoint(ss, state) {
     formatDate(date, zone, format) {
       return date.toISOString();
     },
+    DigestAlgorithm: { SHA_256: "SHA_256" },
+    computeDigest(algorithm, value) {
+      assert.strictEqual(algorithm, "SHA_256");
+      // Apps Script returns signed bytes; keep that shape so the hex conversion is exercised.
+      return Array.from(crypto.createHash("sha256").update(String(value), "utf8").digest())
+        .map((byte) => (byte > 127 ? byte - 256 : byte));
+    },
   };
   const Session = { getScriptTimeZone: () => "Asia/Ho_Chi_Minh" };
   const Logger = { log: () => {} };
@@ -261,6 +279,7 @@ function loadEndpoint(ss, state) {
       "setupSchemaV2: setupSchemaV2," +
       "sanitizeCell_: sanitizeCell_," +
       "onFormSubmitHandler: onFormSubmitHandler," +
+      "migrateLegacyRows: migrateLegacyRows," +
       "SCHEMA_V2: SCHEMA_V2" +
       "};",
   );
@@ -401,6 +420,44 @@ function post(api, payload) {
 
 function countRows(ss, name) {
   return ss.getSheetByName(name).dataRows().length;
+}
+
+// Legacy tab headers as they exist in the wild: snake_case, Vietnamese, or both.
+const LEGACY_HEADERS = [
+  "Ten_May",
+  "UUID_Mainboard",
+  "Model_Mainboard",
+  "Serial_Mainboard",
+  "Phien_Ban_Win",
+  "Trang_Thai_Win",
+  "Key_Win_5_Cuoi",
+  "Phien_Ban_Office",
+  "Trang_Thai_Office",
+  "Key_Office_5_Cuoi",
+  "Nguon_Nhap",
+  "Ghi_Chu",
+  "Thoi_Gian_Check",
+];
+
+function seedLegacy(env, headers, rows) {
+  const sheet = env.ss.insertSheet("Danh_Sach_May");
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  if (rows.length > 0) {
+    sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
+  }
+  return sheet;
+}
+
+function snapshotAll(ss) {
+  const out = {};
+  ss.sheets.forEach((sheet) => {
+    out[sheet.name] = JSON.parse(JSON.stringify(sheet.cells));
+  });
+  return out;
+}
+
+function sha256Hex(value) {
+  return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
 // ---------------------------------------------------------------------------
@@ -805,6 +862,332 @@ test("responses never echo the PIN or a full key", () => {
   assert.strictEqual(raw.indexOf("2468"), -1, "PIN must not be echoed");
   assert.strictEqual(raw.indexOf("XXXXX-XXXXX"), -1, "full/masked key must not be echoed");
   assert.strictEqual(raw.indexOf("12345"), -1, "masked key suffix must not be echoed");
+});
+
+// ---------------------------------------------------------------------------
+// Legacy migration
+// ---------------------------------------------------------------------------
+
+test("migrateLegacyRows dry run reports counts and writes nothing", () => {
+  const env = makeEnv();
+  const legacy = seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "{ABCDEF12-3456-7890-ABCD-EF1234567890}",
+      "MODEL-1",
+      "SN-1",
+      "Windows 11 Pro",
+      "Licensed",
+      "ABCDE",
+      "Office 2021",
+      "Da kich hoat",
+      "YYYYY",
+      "Manual",
+      "ok",
+      "2026-01-02T03:04:05",
+    ],
+    ["", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["PC-2", "", "MODEL-2", "SN-2", "Windows 10", "Licensed", "", "", "Chua cai", "", "", "", ""],
+  ]);
+  const before = snapshotAll(env.ss);
+
+  const report = env.api.migrateLegacyRows();
+  assert.strictEqual(report.dryRun, true, "no argument means dry run");
+  assert.strictEqual(report.scanned, 3);
+  assert.strictEqual(report.mapped, 2);
+  assert.strictEqual(report.skipped, 1, "the all-blank middle row is skipped");
+  assert.strictEqual(report.written, 0);
+  assert.strictEqual(report.duplicateDeviceIds.length, 0);
+  assert.ok(
+    report.conflicts.some((line) => line.indexOf("legacy-only") !== -1),
+    "HW rows must carry the no-merge caveat",
+  );
+
+  const second = env.api.migrateLegacyRows(true);
+  assert.strictEqual(second.written, 0);
+  assert.deepStrictEqual(snapshotAll(env.ss), before, "dry run must not touch any tab");
+  assert.strictEqual(legacy.dataRows().length, 3, "reader saw the three data rows");
+});
+
+test("migrateLegacyRows derives UUID, HW and LEGACY ids from the ladder", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "ABCDEF12-3456-7890-ABCD-EF1234567890",
+      "MODEL-1",
+      "SN-1",
+      "Windows 11 Pro",
+      "Licensed",
+      "ABCDE",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "2026-01-02T03:04:05",
+    ],
+    [
+      "PC-2",
+      "",
+      " MODEL-3 ",
+      " SN-3 ",
+      "Windows 10",
+      "Licensed",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+    ["PC-3", "", "", "", "", "", "", "", "", "", "", "", ""],
+  ]);
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.strictEqual(report.scanned, 3);
+  assert.strictEqual(report.mapped, 2);
+  assert.strictEqual(report.skipped, 1, "no material means LEGACY:<row> and skipped");
+
+  const devices = env.ss.getSheetByName("Devices");
+  assert.strictEqual(devices.dataRows().length, 2);
+  assert.strictEqual(
+    devices.cell(2, "Device_ID"),
+    "UUID:abcdef12-3456-7890-abcd-ef1234567890",
+  );
+  assert.strictEqual(
+    devices.cell(3, "Device_ID"),
+    "HW:" + sha256Hex("sn-3|model-3"),
+    "HW id hashes serial|model, lowercased and trimmed",
+  );
+  assert.strictEqual(devices.cell(3, "Baseboard_Model"), "MODEL-3");
+
+  const history = env.ss.getSheetByName("ScanHistory");
+  assert.strictEqual(history.cell(2, "Scan_ID"), "MIGRATED:2");
+  assert.strictEqual(history.cell(3, "Scan_ID"), "MIGRATED:3");
+  assert.strictEqual(history.cell(3, "Hardware_Summary"), "Board: MODEL-3 | Serial: SN-3");
+});
+
+test("migrateLegacyRows blocks the write when two rows share a Device_ID", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    ["PC-1", "ABCDEF12-3456-7890-ABCD-EF1234567890", "M", "S", "", "", "", "", "", "", "", "", ""],
+    ["PC-2", "abcdef12-3456-7890-abcd-ef1234567890", "M", "S", "", "", "", "", "", "", "", "", ""],
+  ]);
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.strictEqual(report.duplicateDeviceIds.length, 1);
+  assert.deepStrictEqual(report.duplicateDeviceIds[0].rows, [2, 3]);
+  assert.strictEqual(
+    report.duplicateDeviceIds[0].deviceId,
+    "UUID:abcdef12-3456-7890-abcd-ef1234567890",
+  );
+  assert.strictEqual(report.written, 0);
+  assert.strictEqual(countRows(env.ss, "Devices"), 0, "duplicates must write nothing");
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 0);
+});
+
+test("migrateLegacyRows writes one Devices and ScanHistory row per accepted row", () => {
+  const env = makeEnv();
+  const legacy = seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "11111111-2222-4333-8444-555555555555",
+      "MODEL-1",
+      "SN-1",
+      "Windows 11 Pro",
+      "Licensed",
+      "ABCDE",
+      "Office 2021",
+      "Da kich hoat",
+      "YYYYY",
+      "Manual",
+      "note one",
+      "2026-01-02T03:04:05",
+    ],
+    [
+      "PC-2",
+      "66666666-7777-4888-8999-000000000000",
+      "MODEL-2",
+      "SN-2",
+      "Windows 10",
+      "Licensed",
+      "",
+      "",
+      "Chua cai",
+      "",
+      "",
+      "note two",
+      "2026-01-03T04:05:06",
+    ],
+  ]);
+  const before = snapshotAll(env.ss);
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.strictEqual(report.dryRun, false);
+  assert.strictEqual(report.written, 2);
+  assert.strictEqual(countRows(env.ss, "Licenses"), 0, "legacy has no licence detail");
+
+  const devices = env.ss.getSheetByName("Devices");
+  assert.strictEqual(devices.dataRows().length, 2);
+  assert.strictEqual(devices.cell(2, "First_Seen_At"), "2026-01-02T03:04:05");
+  assert.strictEqual(devices.cell(2, "Last_Seen_At"), "2026-01-02T03:04:05");
+  assert.strictEqual(devices.cell(2, "Computer_Name"), "PC-1");
+  assert.strictEqual(devices.cell(2, "Office_Installed"), "Yes");
+  assert.strictEqual(devices.cell(2, "Office_Product_Summary"), "Office 2021");
+  assert.strictEqual(devices.cell(2, "Inventory_Source"), "Legacy import");
+  assert.strictEqual(devices.cell(2, "Last_Scan_ID"), "MIGRATED:2");
+  assert.strictEqual(devices.cell(2, "Schema_Version"), 2);
+  assert.strictEqual(devices.cell(2, "Notes"), "note one");
+  assert.strictEqual(devices.cell(3, "Office_Installed"), "No", "Chua cai means not installed");
+
+  const history = env.ss.getSheetByName("ScanHistory");
+  assert.strictEqual(history.dataRows().length, 2);
+  assert.strictEqual(history.cell(2, "Sync_Status"), "migrated");
+  assert.strictEqual(history.cell(2, "Client_Version"), "legacy");
+  assert.strictEqual(history.cell(2, "Office_License_Count"), 0);
+  assert.strictEqual(history.cell(2, "Schema_Version"), 2);
+
+  assert.deepStrictEqual(
+    JSON.parse(JSON.stringify(legacy.cells)),
+    before["Danh_Sach_May"],
+    "Danh_Sach_May must be read-only",
+  );
+});
+
+test("migrateLegacyRows is idempotent on a second write run", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    ["PC-1", "11111111-2222-4333-8444-555555555555", "M", "SN-1", "", "", "", "", "", "", "", "", ""],
+    ["PC-2", "66666666-7777-4888-8999-000000000000", "M", "SN-2", "", "", "", "", "", "", "", "", ""],
+  ]);
+
+  assert.strictEqual(env.api.migrateLegacyRows(false).written, 2);
+  const historyRows = countRows(env.ss, "ScanHistory");
+  const deviceRows = countRows(env.ss, "Devices");
+
+  const second = env.api.migrateLegacyRows(false);
+  assert.strictEqual(second.written, 0, "MIGRATED:<row> Scan_IDs are already present");
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), historyRows);
+  assert.strictEqual(countRows(env.ss, "Devices"), deviceRows);
+});
+
+test("migrateLegacyRows never overwrites an existing Devices row", () => {
+  const env = makeEnv();
+  const devices = env.ss.getSheetByName("Devices");
+  const seeded = EXPECTED_HEADERS.Devices.map(() => "");
+  seeded[EXPECTED_HEADERS.Devices.indexOf("Device_ID")] =
+    "UUID:11111111-2222-4333-8444-555555555555";
+  seeded[EXPECTED_HEADERS.Devices.indexOf("Computer_Name")] = "MANUAL-PC";
+  seeded[EXPECTED_HEADERS.Devices.indexOf("Notes")] = "keep me";
+  devices
+    .getRange(devices.getLastRow() + 1, 1, 1, seeded.length)
+    .setValues([seeded]);
+
+  seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "11111111-2222-4333-8444-555555555555",
+      "M",
+      "SN-1",
+      "Windows 11",
+      "Licensed",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+  ]);
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.strictEqual(report.written, 0);
+  assert.ok(
+    report.conflicts.some((line) => line.indexOf("already exists in Devices") !== -1),
+    "the skip must be reported",
+  );
+  assert.strictEqual(countRows(env.ss, "Devices"), 1, "no second row");
+  assert.strictEqual(devices.cell(2, "Computer_Name"), "MANUAL-PC");
+  assert.strictEqual(devices.cell(2, "Notes"), "keep me");
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 0, "skipped rows add no history");
+});
+
+test("migrateLegacyRows resolves Vietnamese and snake_case header aliases", () => {
+  const env = makeEnv();
+  const headers = [
+    "Tên máy tính (Ten_May)",
+    "UUID Mainboard",
+    "Hãng & Model Mainboard",
+    "Serial Mainboard",
+    "Phiên bản Windows",
+    "Trạng thái Windows",
+    "5 ký tự cuối Key Windows",
+    "Phiên bản Office",
+    "Trạng thái Office",
+    "5 ký tự cuối Key Office",
+    "Nguồn nhập",
+    "Ghi chú",
+    "Thời gian check",
+  ];
+  seedLegacy(env, headers, [
+    [
+      "PC-VN",
+      "12345678-1234-4321-8765-123456789abc",
+      "ASUS PRIME",
+      "SER-VN",
+      "Windows 11",
+      "Kich hoat",
+      "AAAAA",
+      "Office 2021",
+      "Da kich hoat",
+      "BBBBB",
+      "Form",
+      "ghi chu VN",
+      "2026-02-03T04:05:06",
+    ],
+  ]);
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.strictEqual(report.written, 1);
+  assert.strictEqual(report.conflicts.length, 0, "every concept resolved");
+  const devices = env.ss.getSheetByName("Devices");
+  assert.strictEqual(devices.cell(2, "Computer_Name"), "PC-VN");
+  assert.strictEqual(devices.cell(2, "Baseboard_Model"), "ASUS PRIME");
+  assert.strictEqual(devices.cell(2, "Notes"), "ghi chu VN");
+  const history = env.ss.getSheetByName("ScanHistory");
+  assert.strictEqual(history.cell(2, "Windows_Partial_Key"), "AAAAA");
+  assert.strictEqual(history.cell(2, "Office_License_Summary"), "Office 2021");
+});
+
+test("migrated cells still go through sanitizeCell_", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "11111111-2222-4333-8444-555555555555",
+      "M",
+      "SN-1",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "=cmd|calc",
+      "",
+    ],
+  ]);
+
+  env.api.migrateLegacyRows(false);
+  assert.strictEqual(
+    env.ss.getSheetByName("Devices").cell(2, "Notes"),
+    "'=cmd|calc",
+    "formula must be inert",
+  );
 });
 
 // ---------------------------------------------------------------------------

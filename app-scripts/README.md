@@ -36,6 +36,46 @@ and never touch `Devices`.
 - A form submission that cannot get the script lock within 30 s is dropped (the
   Google Form keeps the response, so it is recoverable by re-entry).
 
+## Legacy migration runbook (one-time backfill)
+
+`migrateLegacyRows(dryRun)` copies `Danh_Sach_May` into `Devices` and
+`ScanHistory`. It never writes `Licenses` (the legacy tab has no per-licence
+detail) and never modifies, renames, reorders or clears `Danh_Sach_May`.
+
+1. **Back up first.** Make a copy of the spreadsheet and export it as XLSX
+   before touching anything.
+2. Run `setupSchemaV2` so the four v2 tabs exist.
+3. In the Apps Script editor run `migrateLegacyRows(true)` (the default is dry
+   run; `migrateLegacyRows()` behaves the same). It writes nothing and returns a
+   report: `{ dryRun, scanned, mapped, skipped, written, duplicateDeviceIds,
+   conflicts }`.
+4. Review `duplicateDeviceIds` and every `conflicts` line:
+   - **`Device_ID ... is legacy-only`** — the row had no valid UUID, so the ID
+     was hashed from `serial|model`. The legacy tab has no baseboard
+     manufacturer, so the client's `HW:` hash (which includes manufacturer)
+     will differ. These rows will not merge with a future v2 scan of the same
+     PC.
+   - **`Row N unresolved`** — no UUID and no board serial. The row is counted
+     as skipped and not migrated. Fill in the serial in the legacy tab or accept
+     the loss.
+   - **`already exists in Devices`** — a live v2 row already has that
+     `Device_ID`. Migration leaves it untouched (one-time backfill, not a sync).
+   - **`Scan_ID ... already in ScanHistory`** — this row was migrated before;
+     re-runs skip it, so the migration is idempotent.
+   - **`Missing legacy column for ...`** — none of that field's known headers
+     exist. The field is blank for every row; rename the legacy header if the
+     data should be migrated.
+5. Resolve every duplicate `Device_ID` in the legacy tab and re-run the dry run.
+6. When the report shows zero `duplicateDeviceIds`, run
+   `migrateLegacyRows(false)`. If duplicates still exist it writes nothing
+   (`written: 0`) and says so.
+7. Only then point production clients at schema v2. Keep `Danh_Sach_May` as a
+   read-only rollback copy.
+
+The dry run against a copy of the real spreadsheet is still a required manual
+step: the offline selftest proves the logic and the header-alias handling, not
+the actual header names in your live sheet.
+
 ## Response statuses
 
 | status | meaning |
