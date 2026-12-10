@@ -66,6 +66,9 @@ class FakeRange {
   }
 
   setValues(values) {
+    if (this.sheet.failSetValues) {
+      throw new Error("Injected setValues failure on " + this.sheet.name);
+    }
     for (let r = 0; r < values.length; r++) {
       for (let c = 0; c < values[r].length; c++) {
         this.write(this.row + r, this.column + c, values[r][c]);
@@ -87,6 +90,7 @@ class FakeSheet {
     this.name = name;
     this.cells = [];
     this.frozenRows = 0;
+    this.failSetValues = false;
   }
 
   getLastRow() {
@@ -190,6 +194,7 @@ function makeState() {
     lockThrows: false,
     lockHeld: false,
     flushes: 0,
+    failFlush: false,
     uuids: 0,
     lastOutput: null,
   };
@@ -203,6 +208,9 @@ function loadEndpoint(ss, state) {
     },
     flush() {
       state.flushes += 1;
+      if (state.failFlush) {
+        throw new Error("Injected flush failure");
+      }
     },
   };
   const ContentService = {
@@ -468,7 +476,14 @@ function sha256Hex(value) {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
-const FULL_KEY_PATTERN = /[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}/;
+const FULL_KEY_PATTERNS = [
+  /[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}/i,
+  /^[A-Z0-9]{25}$/i,
+];
+
+function containsFullKey(value) {
+  return FULL_KEY_PATTERNS.some((pattern) => pattern.test(String(value)));
+}
 
 function v2Cells(env) {
   const out = [];
@@ -1295,7 +1310,7 @@ test("migrateLegacyRows reduces the misnamed Windows key column to five characte
   // The invariant: no v2 cell may ever hold a full 25-character product key.
   v2Cells(env).forEach((cell) => {
     assert.ok(
-      !FULL_KEY_PATTERN.test(cell),
+      !containsFullKey(cell),
       "v2 cells must not contain a full product key: " + cell,
     );
   });
@@ -1361,6 +1376,151 @@ test("a Date legacy timestamp is written as an ISO string", () => {
     env.ss.getSheetByName("ScanHistory").cell(2, "Scanned_At"),
     stamp.toISOString(),
   );
+});
+
+test("a ScanHistory write failure rolls back both tabs and the re-run is safe", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    ["PC-1", "11111111-2222-4333-8444-555555555555", "M", "SN-1", "", "", "", "", "", "", "", "", ""],
+    ["PC-2", "66666666-7777-4888-8999-000000000000", "M", "SN-2", "", "", "", "", "", "", "", "", ""],
+  ]);
+  env.ss.getSheetByName("ScanHistory").failSetValues = true;
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.strictEqual(report.written, 0);
+  assert.ok(
+    report.conflicts.some((line) => line.indexOf("Rolled back: Devices, ScanHistory") !== -1),
+    "the conflict must say what was rolled back",
+  );
+  assert.strictEqual(countRows(env.ss, "Devices"), 0, "no Devices residue");
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 0);
+
+  env.ss.getSheetByName("ScanHistory").failSetValues = false;
+  const retry = env.api.migrateLegacyRows(false);
+  assert.strictEqual(retry.written, 2, "a healthy re-run migrates the full set");
+  assert.strictEqual(countRows(env.ss, "Devices"), 2);
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 2);
+});
+
+test("a flush failure rolls back both tabs and the re-run is safe", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    ["PC-1", "11111111-2222-4333-8444-555555555555", "M", "SN-1", "", "", "", "", "", "", "", "", ""],
+    ["PC-2", "66666666-7777-4888-8999-000000000000", "M", "SN-2", "", "", "", "", "", "", "", "", ""],
+  ]);
+  env.state.failFlush = true;
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.strictEqual(report.written, 0);
+  assert.ok(
+    report.conflicts.some((line) => line.indexOf("Rolled back: Devices, ScanHistory") !== -1),
+    "both successful writes must be undone",
+  );
+  assert.strictEqual(countRows(env.ss, "Devices"), 0, "Devices must not survive a flush failure");
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 0, "ScanHistory must not survive either");
+
+  env.state.failFlush = false;
+  const retry = env.api.migrateLegacyRows(false);
+  assert.strictEqual(retry.written, 2, "the split-write trap must be gone");
+  assert.strictEqual(countRows(env.ss, "Devices"), 2);
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 2);
+});
+
+test("migrateLegacyRows locks only the write path", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    ["PC-1", "11111111-2222-4333-8444-555555555555", "M", "SN-1", "", "", "", "", "", "", "", "", ""],
+  ]);
+
+  const dry = env.api.migrateLegacyRows();
+  assert.strictEqual(dry.written, 0);
+  assert.strictEqual(env.state.lockWaits.length, 0, "dry run must be lock-free");
+  assert.strictEqual(env.state.lockReleases, 0);
+
+  const write = env.api.migrateLegacyRows(false);
+  assert.strictEqual(write.written, 1);
+  assert.strictEqual(env.state.lockWaits.length, 1);
+  assert.strictEqual(env.state.lockWaits[0], 30000);
+  assert.strictEqual(env.state.lockReleases, 1, "exactly one release");
+  assert.strictEqual(env.state.lockHeld, false);
+});
+
+test("a 20-character legacy token is blanked", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "11111111-2222-4333-8444-555555555555",
+      "M",
+      "SN-1",
+      "",
+      "",
+      "ABCDE12345FGHIJ67890",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+  ]);
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.ok(
+    report.conflicts.some((line) => line.indexOf("could not be reduced") !== -1),
+    "20 chars is not a valid shape",
+  );
+  assert.strictEqual(env.ss.getSheetByName("Devices").cell(2, "Windows_Partial_Key"), "");
+  assert.ok(
+    report.conflicts.every((line) => line.indexOf("ABCDE12345FGHIJ67890") === -1),
+    "no leak",
+  );
+});
+
+test("lowercase and dashless legacy keys are reduced, and the invariant is case-insensitive", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "11111111-2222-4333-8444-555555555555",
+      "M",
+      "SN-1",
+      "",
+      "",
+      "abcde-fghij-klmno-pqrst-uvwxy",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+    [
+      "PC-2",
+      "66666666-7777-4888-8999-000000000000",
+      "M",
+      "SN-2",
+      "",
+      "",
+      "abcde12345fghij67890klmno",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+  ]);
+
+  env.api.migrateLegacyRows(false);
+  const devices = env.ss.getSheetByName("Devices");
+  assert.strictEqual(devices.cell(2, "Windows_Partial_Key"), "UVWXY");
+  assert.strictEqual(devices.cell(3, "Windows_Partial_Key"), "KLMNO");
+  v2Cells(env).forEach((cell) => {
+    assert.ok(!containsFullKey(cell), "no full key in any v2 cell: " + cell);
+  });
+
+  // The invariant itself must catch the leak shapes, not just the uppercase one.
+  assert.ok(containsFullKey("abcde-fghij-klmno-pqrst-uvwxy"), "lowercase dashed key");
+  assert.ok(containsFullKey("abcdefghijklmnopqrstuvwxy"), "dashless 25-char key");
+  assert.ok(!containsFullKey("HW:" + sha256Hex("x")), "hex hashes are not keys");
 });
 
 // ---------------------------------------------------------------------------

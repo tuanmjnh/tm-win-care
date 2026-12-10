@@ -1053,6 +1053,8 @@ function migrateLegacyRows(dryRun) {
   let acquired = false;
   let deviceStartRow = 0;
   let deviceColumns = 0;
+  let historyStartRow = 0;
+  let historyColumns = 0;
   try {
     try {
       lock.waitLock(30000);
@@ -1074,32 +1076,52 @@ function migrateLegacyRows(dryRun) {
     deviceStartRow = devicesSheet.getLastRow() + 1;
     deviceColumns = deviceMatrix[0].length;
     devicesSheet.getRange(deviceStartRow, 1, deviceMatrix.length, deviceColumns).setValues(deviceMatrix);
+    historyStartRow = historySheet.getLastRow() + 1;
+    historyColumns = historyMatrix[0].length;
     historySheet
-      .getRange(historySheet.getLastRow() + 1, 1, historyMatrix.length, historyMatrix[0].length)
+      .getRange(historyStartRow, 1, historyMatrix.length, historyColumns)
       .setValues(historyMatrix);
     SpreadsheetApp.flush();
     report.written = accepted.length;
   } catch (err) {
-    // Remove the devices rows if the history write/flush failed, so a re-run can
-    // retry instead of hitting the live-row guard with no history row.
+    // Clear both tabs together: a Devices-only rollback would leave ScanHistory
+    // rows behind, and the next run would skip their Scan_IDs forever.
+    const rolledBack = [];
+    const failedCleanup = [];
     if (acquired && deviceStartRow > 0 && deviceColumns > 0) {
       try {
         devicesSheet
           .getRange(deviceStartRow, 1, accepted.length, deviceColumns)
           .clearContent();
+        rolledBack.push("Devices");
       } catch (cleanupError) {
-        report.conflicts.push(
-          "Rollback of partially written Devices rows failed; clear rows " +
-            deviceStartRow +
-            "+ manually before re-running.",
-        );
+        failedCleanup.push("Devices");
+      }
+    }
+    if (acquired && historyStartRow > 0 && historyColumns > 0) {
+      try {
+        historySheet
+          .getRange(historyStartRow, 1, accepted.length, historyColumns)
+          .clearContent();
+        rolledBack.push("ScanHistory");
+      } catch (cleanupError) {
+        failedCleanup.push("ScanHistory");
       }
     }
     report.conflicts.push(
       "Migration write failed: " +
         (err && err.message ? String(err.message) : String(err)) +
-        ". Re-run the dry run and check the tabs.",
+        ". Rolled back: " +
+        (rolledBack.length > 0 ? rolledBack.join(", ") : "none") +
+        ".",
     );
+    if (failedCleanup.length > 0) {
+      report.conflicts.push(
+        "Rollback could not clear " +
+          failedCleanup.join(", ") +
+          "; delete the newly added rows in those tabs before re-running.",
+      );
+    }
     report.written = 0;
   } finally {
     if (acquired) {
