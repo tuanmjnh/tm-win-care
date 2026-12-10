@@ -82,6 +82,23 @@ function Invoke-TMRollback {
             }
         }
 
+        # 3. Rollback Scheduled Tasks
+        if ($manifest.tasks) {
+            foreach ($task in $manifest.tasks) {
+                Write-InfoMessage "Restoring Scheduled Task: $($task.path)$($task.name) -> Enabled=$($task.enabled)"
+                try {
+                    if ($task.enabled) {
+                        Enable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction SilentlyContinue | Out-Null
+                    } else {
+                        Disable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction SilentlyContinue | Out-Null
+                    }
+                    Write-Success "Restored scheduled task: $($task.name)"
+                } catch {
+                    Write-ErrorMessage "Unable to restore scheduled task $($task.name): $($_.Exception.Message)"
+                }
+            }
+        }
+
         Write-TMLog -TaskId "ROLLBACK" -TaskName "Rollback Backup" -Status "Success" -Message "Restored backup $BackupId"
         Write-Success "Rollback of snapshot $BackupId completed successfully!"
         return $true

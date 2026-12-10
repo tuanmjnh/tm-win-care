@@ -1,0 +1,80 @@
+# TM-WinCare - Unit Tests for Windows Update Manager
+# Adheres to Section 15 of TM-WinCare-Architecture-v1.2.md
+
+$testRoot = $PSScriptRoot
+$srcRoot = Join-Path $testRoot "../../src"
+
+Write-Host "=========================================================" -ForegroundColor Cyan
+Write-Host "            TM-WINCARE - UPDATE TEST SUITE              " -ForegroundColor White
+Write-Host "=========================================================" -ForegroundColor Cyan
+
+$passed = 0
+$failed = 0
+
+function Assert-Test {
+    param (
+        [string]$Name,
+        [scriptblock]$TestBlock
+    )
+    try {
+        $result = & $TestBlock
+        if ($result) {
+            Write-Host " [PASS] $Name" -ForegroundColor Green
+            $script:passed++
+        } else {
+            Write-Host " [FAIL] $Name (Condition returned false)" -ForegroundColor Red
+            $script:failed++
+        }
+    } catch {
+        Write-Host " [FAIL] $Name (Exception: $($_.Exception.Message))" -ForegroundColor Red
+        $script:failed++
+    }
+}
+
+. (Join-Path $srcRoot "Modules/WindowsUpdate/WindowsUpdate.ps1")
+
+Assert-Test -Name "Recommended mode preserves automatic security updates" -TestBlock {
+    $p = Get-TMWindowsUpdatePlan -Mode Recommended
+    $au = $p.Registry | Where-Object Name -eq "AUOptions"
+    $no = $p.Registry | Where-Object Name -eq "NoAutoUpdate"
+    return ($au.Value -eq 4 -and $no.Value -eq 0 -and $p.Services.Count -eq 0 -and $p.Tasks.Count -eq 0)
+}
+
+Assert-Test -Name "Disable automatic mode is policy-only" -TestBlock {
+    $p = Get-TMWindowsUpdatePlan -Mode DisableAutomatic
+    return (($p.Registry | Where-Object Name -eq "NoAutoUpdate").Value -eq 1 -and
+            ($p.Registry | Where-Object Name -eq "AUOptions").Value -eq 1 -and
+            $p.Services.Count -eq 0)
+}
+
+Assert-Test -Name "Advanced mode disables only the three update services and named tasks" -TestBlock {
+    $p = Get-TMWindowsUpdatePlan -Mode Advanced
+    $names = ($p.Services | ForEach-Object Name | Sort-Object) -join ","
+    return ($names -eq "BITS,UsoSvc,wuauserv" -and $p.Tasks.Count -eq 4)
+}
+
+Assert-Test -Name "Domain, WSUS, MDM and foreign policy are centrally managed" -TestBlock {
+    $cases = @(
+        @{ PartOfDomain = $true; WsusServer = ""; MdmManaged = $false; PoliciesPresent = @() },
+        @{ PartOfDomain = $false; WsusServer = "http://wsus"; MdmManaged = $false; PoliciesPresent = @() },
+        @{ PartOfDomain = $false; WsusServer = ""; MdmManaged = $true; PoliciesPresent = @() },
+        @{ PartOfDomain = $false; WsusServer = ""; MdmManaged = $false; PoliciesPresent = @("NoAutoUpdate") }
+    )
+    foreach ($c in $cases) {
+        if (-not (Test-TMWindowsUpdateCentrallyManaged -State ([pscustomobject]$c)).Managed) { return $false }
+    }
+    $clean = Test-TMWindowsUpdateCentrallyManaged -State ([pscustomobject]@{ PartOfDomain = $false; WsusServer = ""; MdmManaged = $false; PoliciesPresent = @() })
+    return ($clean.Managed -eq $false)
+}
+
+Assert-Test -Name "Plan verification reports missing values" -TestBlock {
+    $p = Get-TMWindowsUpdatePlan -Mode Recommended
+    $state = [pscustomobject]@{ NoAutoUpdate = 0; AUOptions = 3; Services = @(); Tasks = @() }
+    $r = Test-TMWindowsUpdatePlanApplied -Plan $p -State $state
+    return ($r.Applied -eq $false -and $r.Mismatches -match "AUOptions")
+}
+
+Write-Host "---------------------------------------------------------" -ForegroundColor DarkGray
+Write-Host " Results: $passed passed, $failed failed." -ForegroundColor $(if ($failed -eq 0) { "Green" } else { "Red" })
+Write-Host "=========================================================" -ForegroundColor Cyan
+if ($failed -gt 0) { exit 1 }

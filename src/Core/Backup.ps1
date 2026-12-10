@@ -26,6 +26,7 @@ function New-TMBackupSession {
         user = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName)"
         registry = @()
         services = @()
+        tasks = @()
     }
 
     return [PSCustomObject]@{
@@ -91,6 +92,26 @@ function Backup-ServiceState {
         return $true
     } catch {
         Write-ErrorMessage "Unable to backup service state for $ServiceName : $($_.Exception.Message)"
+        return $false
+    }
+}
+
+function Backup-ScheduledTaskState {
+    param (
+        [PSCustomObject]$Session,
+        [string]$TaskPath,
+        [string]$TaskName
+    )
+    try {
+        $task = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop
+        $Session.Manifest.tasks += [ordered]@{
+            path = $TaskPath
+            name = $TaskName
+            enabled = [bool]$task.Settings.Enabled
+        }
+        return $true
+    } catch {
+        # Missing task is not an error: nothing was changed, nothing to restore.
         return $false
     }
 }
