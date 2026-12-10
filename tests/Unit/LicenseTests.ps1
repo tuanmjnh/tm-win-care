@@ -132,13 +132,38 @@ Assert-Test -Name "Windows candidates keep separate provenance and no false Acti
 
 Assert-Test -Name "Sync payload is schema v2 and omits full keys by default" -TestBlock {
     $snap = $dummy | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $before = $snap.WindowsKeys[0].FullKey
     $p = New-TMSyncPayload -Snapshot $snap -RequestId "req-1"
     $json = $p | ConvertTo-Json -Depth 8 -Compress
     return ($p.schemaVersion -eq 2 -and
             $p.requestId -eq "req-1" -and
             $p.options.includeFullKeys -eq $false -and
             $p.device.deviceId -eq $snap.DeviceIdentity.DeviceId -and
-            $json -notmatch "BBBBB-CCCCC")
+            $json -notmatch "BBBBB-CCCCC" -and
+            $snap.WindowsKeys[0].FullKey -eq $before -and
+            $p.inventory.officeLicenses[0].FullKeyCandidate -eq (Mask-ProductKey -Key "BBBBB-CCCCC-DDDDD-FFFFF-GGGGG"))
+}
+
+Assert-Test -Name "Unactivated licence rows never mark a candidate as current" -TestBlock {
+    $lic = @([pscustomobject]@{ ProductName = "Windows 11 Pro"; Description = "Retail"; LicenseStatus = 0; PartialProductKey = "GGGGG" })
+    $c = @(New-TMWindowsKeyCandidates -InstalledKey "BBBBB-CCCCC-DDDDD-FFFFF-GGGGG" -Licenses $lic)
+    return ($c.Count -eq 1 -and $c[0].IsCurrentInstalledKey -eq $false)
+}
+
+Assert-Test -Name "Empty snapshot CSV still writes the header row" -TestBlock {
+    $snap = [pscustomobject]@{
+        ScanId         = "s"
+        ScannedAt      = "t"
+        DeviceIdentity = [pscustomobject]@{ DeviceId = "d" }
+        Hardware       = [pscustomobject]@{ ComputerName = "c" }
+        Windows        = [pscustomobject]@{ Keys = @() }
+        OfficeLicenses = @()
+    }
+    $path = Join-Path ([System.IO.Path]::GetTempPath()) ("tm-export-" + [guid]::NewGuid() + ".csv")
+    Export-TMInventorySnapshot -Snapshot $snap -Format CSV -Path $path | Out-Null
+    $header = Get-Content $path -TotalCount 1
+    Remove-Item $path -Force -ErrorAction SilentlyContinue
+    return ($header -match "RecordType" -and $header -match "DetectionNotes")
 }
 
 Assert-Test -Name "Default export never contains a full key" -TestBlock {
@@ -147,7 +172,9 @@ Assert-Test -Name "Default export never contains a full key" -TestBlock {
     Export-TMInventorySnapshot -Snapshot $snap -Format JSON -Path $path | Out-Null
     $text = Get-Content $path -Raw
     Remove-Item $path -Force -ErrorAction SilentlyContinue
-    return ($text -notmatch "BBBBB-CCCCC")
+    $exported = $text | ConvertFrom-Json
+    return ($text -notmatch "BBBBB-CCCCC" -and
+            $exported.OfficeLicenses[0].FullKeyCandidate -eq (Mask-ProductKey -Key "BBBBB-CCCCC-DDDDD-FFFFF-GGGGG"))
 }
 
 Assert-Test -Name "Opt-in export contains the full key" -TestBlock {

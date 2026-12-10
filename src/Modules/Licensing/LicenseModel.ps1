@@ -353,6 +353,8 @@ function New-TMWindowsKeyCandidates {
     )
 
     $licenseList = @($Licenses | Where-Object { $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.PartialProductKey) })
+    # Only an activated licence can make a candidate the current key; a stale unlicensed row must never win.
+    $activatedList = @($licenseList | Where-Object { $_.LicenseStatus -eq 1 })
     $candidates = @()
 
     foreach ($source in $sources) {
@@ -364,18 +366,22 @@ function New-TMWindowsKeyCandidates {
         $keyMatches = @($licenseList | Where-Object {
             ([string]$_.PartialProductKey).Trim().ToUpperInvariant() -eq $suffix
         })
+        $activatedMatches = @($activatedList | Where-Object {
+            ([string]$_.PartialProductKey).Trim().ToUpperInvariant() -eq $suffix
+        })
 
-        $confidence = if ($licenseList.Count -eq 0) {
+        $confidence = if ($activatedList.Count -eq 0) {
             'Unknown'
-        } elseif ($keyMatches.Count -eq 1) {
+        } elseif ($activatedMatches.Count -eq 1) {
             'Exact'
-        } elseif ($keyMatches.Count -gt 1) {
+        } elseif ($activatedMatches.Count -gt 1) {
             'Ambiguous'
         } else {
             'NoMatch'
         }
 
-        $license = if ($keyMatches.Count -ge 1) { $keyMatches[0] } else { $null }
+        # Prefer the activated row for descriptive fields, but keep stale-row metadata when nothing is activated.
+        $license = if ($activatedMatches.Count -ge 1) { $activatedMatches[0] } elseif ($keyMatches.Count -ge 1) { $keyMatches[0] } else { $null }
         $productName = ''
         if ($license) {
             $productName = if ($license.ProductName) { [string]$license.ProductName } elseif ($license.Name) { [string]$license.Name } else { '' }
@@ -598,25 +604,10 @@ function New-TMSyncPayload {
 
     if ([string]::IsNullOrWhiteSpace($RequestId)) { $RequestId = [guid]::NewGuid().ToString() }
 
-    # Build a private copy so masking never mutates the caller's snapshot.
-    $windows = Copy-TMDeepObject -InputObject $Snapshot.Windows
-    $officeLicenses = @()
-    foreach ($record in @($Snapshot.OfficeLicenses)) {
-        if ($null -ne $record) { $officeLicenses += Copy-TMDeepObject -InputObject $record }
-    }
-
-    if (-not $IncludeFullKeys) {
-        foreach ($candidate in @($windows.Keys)) {
-            if ($null -ne $candidate -and $candidate.PSObject.Properties['FullKey']) {
-                $candidate.FullKey = ''
-            }
-        }
-        foreach ($record in $officeLicenses) {
-            if ($record.PSObject.Properties['FullKeyCandidate']) {
-                $record.FullKeyCandidate = ''
-            }
-        }
-    }
+    # Protect-TMInventoryCopy deep-copies first, so masking never mutates the caller's snapshot.
+    $copy = Protect-TMInventoryCopy -Snapshot $Snapshot -IncludeFullKeys ([bool]$IncludeFullKeys)
+    $windows = $copy.Windows
+    $officeLicenses = @($copy.OfficeLicenses)
 
     return [ordered]@{
         schemaVersion = 2
@@ -633,12 +624,14 @@ function New-TMSyncPayload {
 function Export-TMInventorySnapshot {
     param (
         [object]$Snapshot,
+        [Parameter(Mandatory)]
         [ValidateSet('CSV', 'JSON', 'TXT')]
         [string]$Format,
         [string]$Path,
         [switch]$IncludeFullKeys
     )
 
+    if ($null -eq $Snapshot) { throw 'Export-TMInventorySnapshot requires -Snapshot.' }
     if ([string]::IsNullOrWhiteSpace($Path)) { throw 'Export-TMInventorySnapshot requires -Path.' }
     $directory = Split-Path -Parent $Path
     if ($directory -and -not (Test-Path -LiteralPath $directory)) {
@@ -653,6 +646,12 @@ function Export-TMInventorySnapshot {
         }
         'CSV' {
             # Record-per-row: one row per Windows candidate plus one per Office record, discriminated by RecordType.
+            $csvColumns = @(
+                'RecordType', 'ScanId', 'ScannedAt', 'DeviceId', 'ComputerName', 'KeySource',
+                'ProductName', 'LicenseName', 'Description', 'LicenseStatus', 'PartialProductKey',
+                'FullKeyAvailable', 'FullKey', 'IsCurrentInstalledKey', 'MatchConfidence', 'SkuId',
+                'InstallType', 'Version', 'DetectionNotes'
+            )
             $rows = @()
             $scanId = [string]$copy.ScanId
             $scannedAt = [string]$copy.ScannedAt
@@ -707,7 +706,13 @@ function Export-TMInventorySnapshot {
                     DetectionNotes        = ''
                 }
             }
-            $rows | Export-Csv -Path $Path -NoTypeInformation -Encoding UTF8
+            if ($rows.Count -eq 0) {
+                # A zero-row Export-Csv writes a zero-byte file; emit the header so the file stays readable.
+                $header = ($csvColumns | ForEach-Object { '"' + $_ + '"' }) -join ','
+                Set-Content -LiteralPath $Path -Value $header -Encoding UTF8
+            } else {
+                $rows | Export-Csv -Path $Path -NoTypeInformation -Encoding UTF8
+            }
         }
         'TXT' {
             $lines = New-Object System.Collections.Generic.List[string]
