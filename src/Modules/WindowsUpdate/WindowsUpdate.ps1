@@ -146,7 +146,7 @@ function Test-TMWindowsUpdateCentrallyManaged {
                 $parts += "$name"
             }
         }
-        $reason = "Windows Update policies present: $($parts -join ', ')"
+        $reason = "Windows Update policies present: $($parts -join ', ') (these may have been set by TM-WinCare itself; [7] restores the previous state)"
     }
 
     return [PSCustomObject]@{
@@ -572,6 +572,7 @@ function Restore-TMWindowsUpdateDefaults {
 function Show-TMWindowsUpdateMenu {
     while ($true) {
         Write-Header "WINDOWS UPDATE MANAGER"
+        Write-WarningMessage "Disabling updates stops security and quality patches. [7] restores the previous defaults."
         Write-Host "[1] Audit Windows Update Status"
         Write-Host "[2] Open Windows Update Settings"
         Write-Host "[3] Pause Updates / Manage Pause Period"

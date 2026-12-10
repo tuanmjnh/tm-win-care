@@ -22,6 +22,7 @@ function New-TMBackupSession {
         taskId = $TaskId
         description = $Description
         createdAt = (Get-Date).ToString("o")
+        osBuild = [System.Environment]::OSVersion.Version.ToString()
         machine = [System.Environment]::MachineName
         user = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName)"
         registry = @()

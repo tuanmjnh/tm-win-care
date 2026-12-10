@@ -77,6 +77,12 @@ Assert-Test -Name "Domain, WSUS, MDM and foreign policy are centrally managed" -
     return ($clean.Managed -eq $false)
 }
 
+Assert-Test -Name "Policy-only state is reported as possibly self-applied" -TestBlock {
+    $state = [pscustomobject]@{ PartOfDomain = $false; WsusServer = ""; MdmManaged = $false; PoliciesPresent = @('AUOptions', 'NoAutoUpdate') }
+    $r = Test-TMWindowsUpdateCentrallyManaged -State $state
+    return ($r.Managed -eq $true -and $r.Reason -match '\[7\]')
+}
+
 Assert-Test -Name "Plan verification reports missing values" -TestBlock {
     $p = Get-TMWindowsUpdatePlan -Mode Recommended
     $state = [pscustomobject]@{ NoAutoUpdate = 0; AUOptions = 3; Services = @(); Tasks = @() }

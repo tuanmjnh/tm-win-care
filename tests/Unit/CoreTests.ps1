@@ -63,6 +63,10 @@ Assert-Test -Name "Create Backup Session & Manifest JSON" -TestBlock {
     $backupId = Save-TMBackupSession -Session $session
     $manifestFile = Join-Path $session.Directory "manifest.json"
     $valid = (Test-Path $manifestFile)
+    if ($valid) {
+        $manifest = Get-Content -Path $manifestFile -Raw | ConvertFrom-Json
+        $valid = ($manifest.osBuild -match '^\d+\.\d+\.\d+')
+    }
     
     # Cleanup test backup
     if (Test-Path $session.Directory) {
