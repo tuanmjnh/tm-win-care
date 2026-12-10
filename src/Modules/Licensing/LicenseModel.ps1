@@ -204,29 +204,30 @@ function Resolve-OfficeKeyMatch {
     }
 
     # Compare the candidate's own tail, never -like "*suffix": a malformed candidate must not match.
-    $matches = @($Candidates | Where-Object {
+    # $keyMatches, not $matches: $Matches is the automatic variable -match writes into.
+    $keyMatches = @($Candidates | Where-Object {
         $candidate = if ($null -eq $_) { '' } else { $_.Trim().ToUpperInvariant() }
         $candidate.Length -ge $suffix.Length -and $candidate.Substring($candidate.Length - $suffix.Length) -eq $suffix
     })
 
-    if ($matches.Count -eq 0) {
+    if ($keyMatches.Count -eq 0) {
         return [PSCustomObject]@{
             Status  = 'NoCandidate'
             Matches = @()
             FullKey = $null
         }
     }
-    if ($matches.Count -eq 1) {
+    if ($keyMatches.Count -eq 1) {
         return [PSCustomObject]@{
             Status  = 'Exact'
-            Matches = $matches
-            FullKey = $matches[0]
+            Matches = $keyMatches
+            FullKey = $keyMatches[0]
         }
     }
 
     return [PSCustomObject]@{
         Status  = 'Ambiguous'
-        Matches = $matches
+        Matches = $keyMatches
         FullKey = $null
     }
 }
@@ -238,7 +239,7 @@ function Get-TMOfficeLicenseRecords {
 
     $records = @()
     if ([string]::IsNullOrWhiteSpace($OsppPath) -or -not (Test-Path -LiteralPath $OsppPath)) {
-        return $records
+        return ,$records
     }
 
     $output = $null
@@ -256,10 +257,10 @@ function Get-TMOfficeLicenseRecords {
             $output = $null
         }
     }
-    if (-not $output) { return $records }
+    if (-not $output) { return ,$records }
 
     $parsed = @(ConvertFrom-OsppStatus -Text $output)
-    if ($parsed.Count -eq 0) { return $records }
+    if ($parsed.Count -eq 0) { return ,$records }
 
     # Best-effort full keys: Office Registration stores the same DigitalProductId blob as Windows.
     $candidates = @()
@@ -309,5 +310,5 @@ function Get-TMOfficeLicenseRecords {
         }
     }
 
-    return $records
+    return ,$records
 }

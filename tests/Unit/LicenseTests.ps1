@@ -108,6 +108,17 @@ Assert-Test -Name "No match and unavailable source are distinct" -TestBlock {
     return ($none.Status -eq "NoCandidate" -and $unavailable.Status -eq "Unavailable")
 }
 
+Assert-Test -Name "Fixture records with a shared suffix never auto-pick a full key" -TestBlock {
+    $recs = @(ConvertFrom-OsppStatus -Text $osppFixture)
+    $candidates = @(
+        "BBBBB-CCCCC-DDDDD-FFFFF-$($recs[0].OfficePartialProductKey)",
+        "GGGGG-HHHHH-JJJJJ-KKKKK-$($recs[1].OfficePartialProductKey)")
+    $resolved = @($recs | ForEach-Object { Resolve-OfficeKeyMatch -PartialKey $_.OfficePartialProductKey -Candidates $candidates })
+    return ($resolved.Count -eq 2 -and
+            @($resolved | Where-Object { $_.Status -eq "Ambiguous" }).Count -eq 2 -and
+            @($resolved | Where-Object { $null -eq $_.FullKey }).Count -eq 2)
+}
+
 Write-Host "=========================================================" -ForegroundColor Cyan
 Write-Host " Results: $passed passed, $failed failed." -ForegroundColor $(if ($failed -eq 0) { "Green" } else { "Red" })
 Write-Host "=========================================================" -ForegroundColor Cyan
