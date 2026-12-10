@@ -337,8 +337,8 @@ function Invoke-LicenseInventoryCheck {
             "3" { Show-OfficeLicenseRecordsLocal }
             "4" { Invoke-WindowsKeyActivation; Write-Host "[*] Run [1] to refresh the inventory after activation." -ForegroundColor DarkGray }
             "5" { Invoke-OfficeKeyActivation; Write-Host "[*] Run [1] to refresh the inventory after activation." -ForegroundColor DarkGray }
-            "6" { Invoke-UninstallWindowsKey; Write-Host "[*] Run [1] to refresh the inventory after removal." -ForegroundColor DarkGray }
-            "7" { Invoke-UninstallOfficeKey; Write-Host "[*] Run [1] to refresh the inventory after removal." -ForegroundColor DarkGray }
+            "6" { [void](Invoke-UninstallWindowsKey); Write-Host "[*] Run [1] to refresh the inventory after removal." -ForegroundColor DarkGray }
+            "7" { [void](Invoke-UninstallOfficeKey); Write-Host "[*] Run [1] to refresh the inventory after removal." -ForegroundColor DarkGray }
             "8" { Export-InventoryLocal }
             "9" { Send-ToGoogleSheetsLocal }
             "10" {

@@ -9,6 +9,7 @@ Write-Host "           TM-WINCARE - MODULES TEST SUITE              " -Foregroun
 Write-Host "=========================================================" -ForegroundColor Cyan
 
 . (Join-Path $srcRoot "Core/Bootstrap.ps1")
+. (Join-Path $srcRoot "Modules/Licensing/LicenseModel.ps1")
 . (Join-Path $srcRoot "Modules/Dashboard/Dashboard.ps1")
 . (Join-Path $srcRoot "Modules/PostInstall/PostInstall.ps1")
 . (Join-Path $srcRoot "Modules/Optimization/Optimization.ps1")
@@ -96,6 +97,16 @@ Assert-ModuleTest -Name "Verify Windows & Office Activation Handlers" -TestBlock
     $hasOffAct = [bool](Get-Command "Invoke-OfficeKeyActivation" -ErrorAction SilentlyContinue)
     $hasOsppFinder = [bool](Get-Command "Find-OfficeOsppPath" -ErrorAction SilentlyContinue)
     return ($hasWinAct -and $hasOffAct -and $hasOsppFinder)
+}
+
+Assert-ModuleTest -Name "Office removal refuses ambiguous suffix" -TestBlock {
+    $m = Resolve-OfficeKeyMatch -PartialKey "ABCDE" -Candidates @("BBBBB-CCCCC-DDDDD-FFFFF-ABCDE","GGGGG-HHHHH-JJJJJ-KKKKK-ABCDE")
+    return ($m.Status -eq "Ambiguous" -and (Get-Command "Invoke-UninstallOfficeKey" -ErrorAction SilentlyContinue))
+}
+
+Assert-ModuleTest -Name "Windows removal performs post-command verification" -TestBlock {
+    $body = Get-Content (Join-Path $srcRoot "Modules/PostInstall/Activation.ps1") -Raw
+    return ($body -match "Verify-WindowsUninstall" -and (Get-Command "Verify-WindowsUninstall" -ErrorAction SilentlyContinue))
 }
 
 # 8. Test Full System Auto Optimize Function Availability
