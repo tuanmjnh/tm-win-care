@@ -312,7 +312,7 @@ function Invoke-RepairPipeline {
 
 function Export-MaintenanceReport {
     Write-SubHeader "EXPORT DISK & MAINTENANCE REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "MaintenanceReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 

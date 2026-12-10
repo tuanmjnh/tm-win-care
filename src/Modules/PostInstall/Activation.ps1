@@ -569,7 +569,7 @@ function Invoke-UninstallWindowsKey {
     }
 
     Write-Success "Verified: Windows no longer reports an installed partial product key."
-    Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key and its registry copy were removed."
+    Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key was removed."
     Write-WarningMessage "Restart Windows to finish clearing the activation state."
     Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled, registry clear requested, verification passed"
     Pause-Screen

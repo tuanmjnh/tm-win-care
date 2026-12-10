@@ -27,7 +27,7 @@ function Show-TMDashboard {
 
 function Export-TMDashboardText {
     param ([System.Collections.IDictionary]$Properties)
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "SystemReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
@@ -49,7 +49,7 @@ function Export-TMDashboardText {
 
 function Export-TMDashboardJson {
     param ([System.Collections.IDictionary]$Properties)
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "SystemReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".json"
     $fullPath = Join-Path $reportDir $filename
 

@@ -243,8 +243,8 @@ function Invoke-LicenseInventoryCheck {
 
         $status = [string]$response.status
         if ($status -ne 'inserted' -and $status -ne 'updated') {
-            Write-Host "[!] Sync failed: server status '$status'." -ForegroundColor Red
-            if ($response.message) { Write-Host "    Server message: $($response.message)" -ForegroundColor Red }
+            $detail = if ($response.message) { [string]$response.message } else { "server status '$status'" }
+            Write-Host "[!] Sync failed: $detail." -ForegroundColor Red
             Pause-Screen
             return
         }

@@ -311,7 +311,7 @@ function Show-PrinterAccessDeniedGuide {
 
 function Export-PrinterReport {
     Write-SubHeader "EXPORT PRINTER CONFIGURATION REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "PrinterReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
