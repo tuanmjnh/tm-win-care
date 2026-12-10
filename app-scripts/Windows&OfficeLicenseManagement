@@ -1,14 +1,228 @@
 const SHEET_NAME = "Danh_Sach_May";
+const SS_URL =
+  "https://docs.google.com/spreadsheets/d/1GsDhi-PbcJylNoSbZaXqtzF92ZCOe12LkASalCUdHQQ/edit";
+const SCHEMA_VERSION = 2;
+
+// Canonical column order for the schema v2 tabs. Row 1 of each tab must match.
+const SCHEMA_V2 = {
+  Devices: [
+    "Device_ID",
+    "First_Seen_At",
+    "Last_Seen_At",
+    "Computer_Name",
+    "Domain",
+    "Manufacturer",
+    "Computer_Model",
+    "System_UUID",
+    "Baseboard_Manufacturer",
+    "Baseboard_Model",
+    "Baseboard_Serial",
+    "Windows_Product_Name",
+    "Windows_Version",
+    "Windows_Build",
+    "Windows_Architecture",
+    "Windows_License_Status",
+    "Windows_License_Channel",
+    "Windows_Partial_Key",
+    "Office_Installed",
+    "Office_Product_Summary",
+    "Office_License_Summary",
+    "Inventory_Source",
+    "Last_Scan_ID",
+    "Notes",
+    "Schema_Version",
+  ],
+  ScanHistory: [
+    "Scan_ID",
+    "Device_ID",
+    "Scanned_At",
+    "Computer_Name",
+    "Windows_License_Status",
+    "Windows_Partial_Key",
+    "Office_License_Count",
+    "Office_License_Summary",
+    "Hardware_Summary",
+    "Sync_Status",
+    "Client_Version",
+    "Schema_Version",
+  ],
+  Licenses: [
+    "License_Record_ID",
+    "Scan_ID",
+    "Device_ID",
+    "Platform",
+    "Product_Name",
+    "Product_ID",
+    "SKU_ID",
+    "License_Name",
+    "License_Description",
+    "License_Status",
+    "Error_Code",
+    "Partial_Product_Key",
+    "Full_Key_Available",
+    "Full_Key_Source",
+    "Full_Key_Match_Status",
+    "Key_Export_Consent",
+    "Detected_At",
+  ],
+  SyncEvents: [
+    "Request_ID",
+    "Device_ID",
+    "Received_At",
+    "Decision",
+    "Row_Ref",
+    "Error_Code",
+    "Schema_Version",
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Setup helpers
+// ---------------------------------------------------------------------------
+
+// Creates/repairs the four schema v2 tabs. Header row 1 is rewritten in place,
+// so running it twice never duplicates headers.
+function setupSchemaV2() {
+  const ss = SpreadsheetApp.openByUrl(SS_URL);
+  const names = Object.keys(SCHEMA_V2);
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    const headers = SCHEMA_V2[name];
+    let sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      sheet = ss.insertSheet(name);
+    }
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+  }
+  Logger.log("Schema v2 tabs ready: " + names.join(", "));
+}
+
+// name -> 0-based column index from row 1. Throws if a required header is absent.
+function getHeaderMap_(sheet, requiredNames) {
+  if (!sheet) {
+    throw new Error("Missing sheet");
+  }
+  const lastColumn = Math.max(sheet.getLastColumn(), 1);
+  const header = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  const map = {};
+  for (let i = 0; i < header.length; i++) {
+    const name = String(header[i] === null || header[i] === undefined ? "" : header[i]).trim();
+    if (name && !Object.prototype.hasOwnProperty.call(map, name)) {
+      map[name] = i;
+    }
+  }
+  const required = requiredNames || [];
+  for (let i = 0; i < required.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(map, required[i])) {
+      throw new Error("Missing header: " + required[i]);
+    }
+  }
+  return map;
+}
+
+// Formula-injection guard: only strings are prefixed. Numbers/booleans untouched.
+function sanitizeCell_(value) {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  if (typeof value === "string" && /^[=+\-@]/.test(value)) {
+    return "'" + value;
+  }
+  return value;
+}
+
+function getRequiredSheet_(ss, name) {
+  const sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    throw new Error("Missing sheet: " + name);
+  }
+  return sheet;
+}
+
+// Builds a full-width row array in the tab's own column order.
+function buildRow_(map, fields) {
+  let width = 0;
+  const names = Object.keys(map);
+  for (let i = 0; i < names.length; i++) {
+    if (map[names[i]] + 1 > width) {
+      width = map[names[i]] + 1;
+    }
+  }
+  const row = [];
+  for (let i = 0; i < width; i++) {
+    row.push("");
+  }
+  const fieldNames = Object.keys(fields);
+  for (let i = 0; i < fieldNames.length; i++) {
+    const name = fieldNames[i];
+    if (!Object.prototype.hasOwnProperty.call(map, name)) {
+      continue;
+    }
+    row[map[name]] = sanitizeCell_(fields[name]);
+  }
+  return row;
+}
+
+function asObject_(value) {
+  return value && typeof value === "object" ? value : {};
+}
+
+function asArray_(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function text_(value) {
+  return value === null || value === undefined ? "" : String(value);
+}
+
+function uniqueNonBlank_(values) {
+  const out = [];
+  for (let i = 0; i < values.length; i++) {
+    const value = text_(values[i]).trim();
+    if (value && out.indexOf(value) === -1) {
+      out.push(value);
+    }
+  }
+  return out;
+}
+
+function hardwareSummary_(windows) {
+  const parts = [];
+  const make = (text_(windows.Manufacturer).trim() + " " + text_(windows.Model).trim()).trim();
+  if (make) {
+    parts.push(make);
+  }
+  const board = (
+    text_(windows.BaseboardManufacturer).trim() +
+    " " +
+    text_(windows.BaseboardModel).trim()
+  ).trim();
+  if (board) {
+    parts.push("Board: " + board);
+  }
+  const serial = text_(windows.BaseboardSerial).trim();
+  if (serial) {
+    parts.push("Serial: " + serial);
+  }
+  return parts.join(" | ");
+}
+
+function jsonOutput_(body) {
+  return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(
+    ContentService.MimeType.JSON,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Form setup + form intake (kept from v1; form rows now go to ScanHistory)
+// ---------------------------------------------------------------------------
 
 // 1. CHẠY HÀM NÀY 1 LẦN ĐỂ TẠO GOOGLE FORM, ĐƯA VÀO FOLDER & LIÊN KẾT SHEETS
 function setupFormAndTrigger() {
-  const ssUrl =
-    "https://docs.google.com/spreadsheets/d/1GsDhi-PbcJylNoSbZaXqtzF92ZCOe12LkASalCUdHQQ/edit";
-  const ss = SpreadsheetApp.openByUrl(ssUrl);
+  const ss = SpreadsheetApp.openByUrl(SS_URL);
 
-  const form = FormApp.create(
-    "Nhập thông tin Bản quyền Máy tính (IT Inventory)",
-  );
+  const form = FormApp.create("Nhập thông tin Bản quyền Máy tính (IT Inventory)");
 
   form.addTextItem().setTitle("Tên máy tính (Ten_May)").setRequired(true);
   form.addTextItem().setTitle("UUID Mainboard");
@@ -54,141 +268,453 @@ function setupFormAndTrigger() {
     }
   });
 
-  ScriptApp.newTrigger("onFormSubmitHandler")
-    .forForm(form)
-    .onFormSubmit()
-    .create();
+  ScriptApp.newTrigger("onFormSubmitHandler").forForm(form).onFormSubmit().create();
 
   Logger.log("HOÀN TẤT! File Form đã được đưa vào thư mục.");
   Logger.log("Link điền Form (dán vào file .bat): " + form.getPublishedUrl());
 }
 
-// 2. HÀM ĐỒNG BỘ KHI NHẬP TỪ GOOGLE FORM VÀO CHUNG SHEET "Danh_Sach_May"
+// 2. FORM SUBMISSIONS ARE UNRESOLVED SCANS: history only, never Devices.
 function onFormSubmitHandler(e) {
-  const ssUrl =
-    "https://docs.google.com/spreadsheets/d/1GsDhi-PbcJylNoSbZaXqtzF92ZCOe12LkASalCUdHQQ/edit";
-  const ss = SpreadsheetApp.openByUrl(ssUrl);
-  const sheet = ss.getSheetByName(SHEET_NAME);
+  const lock = LockService.getScriptLock();
+  let acquired = false;
+  try {
+    try {
+      lock.waitLock(30000);
+      acquired = true;
+    } catch (lockError) {
+      Logger.log("Form sync skipped: could not acquire the script lock.");
+      return;
+    }
 
-  const responses = e.response.getItemResponses();
-  const ans = {};
-  responses.forEach((r) => (ans[r.getItem().getTitle()] = r.getResponse()));
+    const ss = SpreadsheetApp.openByUrl(SS_URL);
+    const sheet = getRequiredSheet_(ss, "ScanHistory");
+    const map = getHeaderMap_(sheet, SCHEMA_V2.ScanHistory);
 
-  sheet.appendRow([
-    Utilities.formatDate(
-      new Date(),
-      Session.getScriptTimeZone(),
-      "yyyy-MM-dd HH:mm:ss",
-    ),
-    ans["Tên máy tính (Ten_May)"] || "",
-    ans["UUID Mainboard"] || "N/A",
-    ans["Hãng & Model Mainboard"] || "N/A",
-    ans["Serial Mainboard"] || "N/A",
-    ans["Phiên bản Windows"] || "N/A",
-    ans["Trạng thái Windows"] || "Chua kich hoat",
-    ans["5 ký tự cuối Key Windows"] || "N/A",
-    ans["Phiên bản Office"] || "Chua cai",
-    ans["Trạng thái Office"] || "Chua kich hoat",
-    ans["5 ký tự cuối Key Office"] || "N/A",
-    "Google Form",
-    ans["Ghi chú"] || "",
-  ]);
+    const responses = e.response.getItemResponses();
+    const ans = {};
+    responses.forEach((r) => (ans[r.getItem().getTitle()] = r.getResponse()));
+
+    const officeVersion = text_(ans["Phiên bản Office"]).trim();
+    const officeStatus = text_(ans["Trạng thái Office"]).trim();
+    const officeKey = text_(ans["5 ký tự cuối Key Office"]).trim();
+    const officeSummary = uniqueNonBlank_([officeVersion, officeStatus]).join(", ");
+    const hardwareParts = [];
+    const uuid = text_(ans["UUID Mainboard"]).trim();
+    const boardModel = text_(ans["Hãng & Model Mainboard"]).trim();
+    const boardSerial = text_(ans["Serial Mainboard"]).trim();
+    if (uuid) {
+      hardwareParts.push("UUID: " + uuid);
+    }
+    if (boardModel) {
+      hardwareParts.push("Board: " + boardModel);
+    }
+    if (boardSerial) {
+      hardwareParts.push("Serial: " + boardSerial);
+    }
+
+    sheet.appendRow(
+      buildRow_(map, {
+        Scan_ID: Utilities.getUuid(),
+        Device_ID: "UNRESOLVED:FORM",
+        Scanned_At: new Date().toISOString(),
+        Computer_Name: ans["Tên máy tính (Ten_May)"] || "",
+        Windows_License_Status: ans["Trạng thái Windows"] || "",
+        Windows_Partial_Key: ans["5 ký tự cuối Key Windows"] || "",
+        Office_License_Count: officeVersion || officeStatus || officeKey ? 1 : 0,
+        Office_License_Summary: officeSummary,
+        Hardware_Summary: hardwareParts.join(" | "),
+        Sync_Status: "unresolved",
+        Client_Version: "GoogleForm",
+        Schema_Version: SCHEMA_VERSION,
+      }),
+    );
+    SpreadsheetApp.flush();
+  } finally {
+    if (acquired) {
+      lock.releaseLock();
+    }
+  }
 }
+
+// ---------------------------------------------------------------------------
+// Schema v2 writers
+// ---------------------------------------------------------------------------
+
+// Returns { action, row }. action: 'inserted' | 'updated' | 'conflict'.
+function upsertDevice_(ss, payload) {
+  const device = asObject_(payload.device);
+  const scan = asObject_(payload.scan);
+  const inventory = asObject_(payload.inventory);
+  const windows = asObject_(inventory.windows);
+  const office = asArray_(inventory.officeLicenses);
+
+  const deviceId = text_(device.deviceId).trim();
+  const scannedAt = text_(scan.scannedAt);
+  const sheet = getRequiredSheet_(ss, "Devices");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.Devices);
+
+  const deviceColumn = map["Device_ID"];
+  const lastRow = sheet.getLastRow();
+  const deviceRows = [];
+  if (lastRow > 1) {
+    const ids = sheet.getRange(2, deviceColumn + 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+      if (text_(ids[i][0]).trim() === deviceId) {
+        deviceRows.push(i + 2);
+      }
+    }
+  }
+
+  if (deviceRows.length > 1) {
+    // Duplicate identities: write nothing, keep the audit trail in ScanHistory.
+    return { action: "conflict", row: "" };
+  }
+
+  const productNames = uniqueNonBlank_(
+    office.map(function (record) {
+      return asObject_(record).OfficeProductName;
+    }),
+  );
+  const licenseNames = uniqueNonBlank_(
+    office.map(function (record) {
+      return asObject_(record).OfficeLicenseName;
+    }),
+  );
+
+  const fields = {
+    Device_ID: deviceId,
+    Computer_Name: text_(device.computerName).trim(),
+    Domain: windows.Domain,
+    Manufacturer: windows.Manufacturer,
+    Computer_Model: windows.Model,
+    System_UUID: windows.SystemUuid,
+    Baseboard_Manufacturer: windows.BaseboardManufacturer,
+    Baseboard_Model: windows.BaseboardModel,
+    Baseboard_Serial: windows.BaseboardSerial,
+    Windows_Product_Name: windows.ProductName,
+    Windows_Version: windows.Version,
+    Windows_Build: windows.Build,
+    Windows_Architecture: windows.Architecture,
+    Windows_License_Status: windows.LicenseStatusText,
+    Windows_License_Channel: windows.LicenseChannel,
+    Windows_Partial_Key: windows.PartialProductKey,
+    Office_Installed: office.length > 0 ? "Yes" : "No",
+    Office_Product_Summary: productNames.join(", "),
+    Office_License_Summary: licenseNames.join(", "),
+    Inventory_Source: "TM-WinCare",
+    Last_Scan_ID: text_(scan.scanId).trim(),
+    Schema_Version: SCHEMA_VERSION,
+  };
+
+  if (deviceRows.length === 0) {
+    fields.First_Seen_At = scannedAt;
+    fields.Last_Seen_At = scannedAt;
+    fields.Notes = "";
+    sheet.appendRow(buildRow_(map, fields));
+    return { action: "inserted", row: sheet.getLastRow() };
+  }
+
+  // Update in place: First_Seen_At and Notes are re-read and written back as-is.
+  const rowNumber = deviceRows[0];
+  const width = Math.max(sheet.getLastColumn(), 1);
+  const existing = sheet.getRange(rowNumber, 1, 1, width).getValues()[0];
+  fields.First_Seen_At = existing[map["First_Seen_At"]];
+  fields.Last_Seen_At = scannedAt;
+  fields.Notes = existing[map["Notes"]];
+  const row = buildRow_(map, fields);
+  sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
+  return { action: "updated", row: rowNumber };
+}
+
+// Appends one ScanHistory row. Always called, including for conflicts.
+function appendScanHistory_(ss, payload, deviceAction, deviceRow) {
+  const device = asObject_(payload.device);
+  const scan = asObject_(payload.scan);
+  const inventory = asObject_(payload.inventory);
+  const windows = asObject_(inventory.windows);
+  const office = asArray_(inventory.officeLicenses);
+  const sheet = getRequiredSheet_(ss, "ScanHistory");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.ScanHistory);
+
+  sheet.appendRow(
+    buildRow_(map, {
+      Scan_ID: text_(scan.scanId).trim(),
+      Device_ID: text_(device.deviceId).trim(),
+      Scanned_At: text_(scan.scannedAt),
+      Computer_Name: text_(device.computerName).trim(),
+      Windows_License_Status: windows.LicenseStatusText,
+      Windows_Partial_Key: windows.PartialProductKey,
+      Office_License_Count: office.length,
+      Office_License_Summary: uniqueNonBlank_(
+        office.map(function (record) {
+          return asObject_(record).OfficeLicenseName;
+        }),
+      ).join(", "),
+      Hardware_Summary: hardwareSummary_(windows),
+      Sync_Status: deviceAction === "conflict" ? "conflict" : "applied",
+      Client_Version: text_(payload.clientVersion),
+      Schema_Version: SCHEMA_VERSION,
+    }),
+  );
+  return sheet.getLastRow();
+}
+
+// One row per Windows key candidate, then one per Office license record.
+function appendLicenses_(ss, payload) {
+  const device = asObject_(payload.device);
+  const scan = asObject_(payload.scan);
+  const inventory = asObject_(payload.inventory);
+  const windows = asObject_(inventory.windows);
+  const office = asArray_(inventory.officeLicenses);
+  const options = asObject_(payload.options);
+  const sheet = getRequiredSheet_(ss, "Licenses");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.Licenses);
+
+  const scanId = text_(scan.scanId).trim();
+  const deviceId = text_(device.deviceId).trim();
+  const scannedAt = text_(scan.scannedAt);
+  const consent = options.includeFullKeys === true;
+  const rows = [];
+
+  const windowsKeys = asArray_(windows.Keys);
+  for (let i = 0; i < windowsKeys.length; i++) {
+    const candidate = asObject_(windowsKeys[i]);
+    rows.push(
+      buildRow_(map, {
+        License_Record_ID: scanId + ":windows:" + (i + 1),
+        Scan_ID: scanId,
+        Device_ID: deviceId,
+        Platform: "Windows",
+        Product_Name: candidate.ProductName,
+        License_Name: windows.LicenseName,
+        License_Description: candidate.Description,
+        License_Status: candidate.LicenseStatus,
+        Error_Code: "",
+        Partial_Product_Key: candidate.PartialProductKey,
+        Full_Key_Available: candidate.FullKeyAvailable === true,
+        Full_Key_Source: candidate.KeySource,
+        Full_Key_Match_Status: candidate.MatchConfidence,
+        Key_Export_Consent: consent,
+        Detected_At: scannedAt,
+      }),
+    );
+  }
+
+  for (let i = 0; i < office.length; i++) {
+    const record = asObject_(office[i]);
+    rows.push(
+      buildRow_(map, {
+        License_Record_ID: scanId + ":office:" + (i + 1),
+        Scan_ID: scanId,
+        Device_ID: deviceId,
+        Platform: "Office",
+        Product_Name: record.OfficeProductName,
+        Product_ID: record.OfficeProductId,
+        SKU_ID: record.OfficeSkuId,
+        License_Name: record.OfficeLicenseName,
+        License_Description: record.OfficeLicenseDescription,
+        License_Status: record.OfficeLicenseStatus,
+        Error_Code: record.OfficeErrorCode,
+        Partial_Product_Key: record.OfficePartialProductKey,
+        Full_Key_Available: text_(record.FullKeyCandidate) !== "",
+        Full_Key_Source: record.FullKeySource,
+        Full_Key_Match_Status: record.FullKeyMatchStatus,
+        Key_Export_Consent: consent,
+        Detected_At: scannedAt,
+      }),
+    );
+  }
+
+  if (rows.length > 0) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  }
+  return rows.length;
+}
+
+function appendSyncEvent_(ss, payload, decision, rowRef) {
+  const device = asObject_(payload.device);
+  const sheet = getRequiredSheet_(ss, "SyncEvents");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.SyncEvents);
+  sheet.appendRow(
+    buildRow_(map, {
+      Request_ID: text_(payload.requestId),
+      Device_ID: text_(device.deviceId).trim(),
+      Received_At: new Date().toISOString(),
+      Decision: decision,
+      Row_Ref: rowRef,
+      Error_Code: "",
+      Schema_Version: SCHEMA_VERSION,
+    }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Web app endpoints
+// ---------------------------------------------------------------------------
 
 // 3. HÀM NHẬN DỮ LIỆU TỪ FILE .BAT (Phương thức POST)
 function doPost(e) {
+  let requestId = "";
+  let deviceId = "";
   try {
-    const ssUrl =
-      "https://docs.google.com/spreadsheets/d/1GsDhi-PbcJylNoSbZaXqtzF92ZCOe12LkASalCUdHQQ/edit";
-    const ss = SpreadsheetApp.openByUrl(ssUrl);
+    const ss = SpreadsheetApp.openByUrl(SS_URL);
 
-    // KIỂM TRA CÔNG TẮC BẬT/TẮT TẠI Ô B17 CỦA TAB "Thong_Ke"
+    // KIỂM TRA CÔNG TẮC BẬT/TẮT TẠI Ô A1 CỦA TAB "Thong_Ke"
     const statSheet = ss.getSheetByName("Thong_Ke");
     const switchStatus = statSheet
       ? String(statSheet.getRange("A1").getValue()).trim().toUpperCase()
       : "OFF";
     if (switchStatus !== "MO" && switchStatus !== "ON") {
-      return ContentService.createTextOutput(
-        JSON.stringify({
-          status: "error",
-          message: "He thong dang TAM KHOA nhan du lieu!",
-        }),
-      ).setMimeType(ContentService.MimeType.JSON);
+      return jsonOutput_({
+        status: "error",
+        message: "He thong dang TAM KHOA nhan du lieu!",
+      });
     }
 
-    const sheet = ss.getSheetByName(SHEET_NAME);
-
-    const data = JSON.parse(e.postData.contents);
-
-    // Check PIN
-    if (data.Secret_PIN !== "xxxxxxxx") {
-      return ContentService.createTextOutput(
-        JSON.stringify({ status: "error", message: "Sai ma PIN bao mat!" }),
-      ).setMimeType(ContentService.MimeType.JSON);
+    let data;
+    try {
+      data = JSON.parse(
+        e && e.postData && e.postData.contents ? String(e.postData.contents) : "",
+      );
+    } catch (parseError) {
+      return jsonOutput_({
+        status: "invalid",
+        message: "Request body is not valid JSON.",
+      });
+    }
+    if (!data || typeof data !== "object") {
+      return jsonOutput_({
+        status: "invalid",
+        message: "Request body must be a JSON object.",
+      });
     }
 
-    const values = sheet.getDataRange().getValues();
-    let rowIndex = -1;
-    for (let i = 1; i < values.length; i++) {
-      if (
-        (data.UUID_Mainboard &&
-          data.UUID_Mainboard !== "N/A" &&
-          values[i][2] === data.UUID_Mainboard) ||
-        values[i][1] === data.Ten_May
-      ) {
-        rowIndex = i + 1;
-        break;
+    requestId = text_(data.requestId);
+    const device = asObject_(data.device);
+    const scan = asObject_(data.scan);
+    deviceId = text_(device.deviceId).trim();
+    const computerName = text_(device.computerName).trim();
+    const scanId = text_(scan.scanId).trim();
+
+    if (data.schemaVersion !== SCHEMA_VERSION) {
+      return jsonOutput_({
+        requestId: requestId,
+        deviceId: deviceId,
+        schemaVersion: SCHEMA_VERSION,
+        status: "error",
+        message:
+          "Unsupported schemaVersion " +
+          text_(data.schemaVersion) +
+          ". This endpoint requires schemaVersion 2; update TM-WinCare to client v1.3.0.",
+      });
+    }
+    if (!computerName) {
+      return invalidField_(requestId, deviceId, "device.computerName");
+    }
+    if (!deviceId) {
+      return invalidField_(requestId, deviceId, "device.deviceId");
+    }
+    if (!scanId) {
+      return invalidField_(requestId, deviceId, "scan.scanId");
+    }
+
+    const expectedPin = PropertiesService.getScriptProperties().getProperty("TM_PIN");
+    if (!expectedPin) {
+      return jsonOutput_({
+        requestId: requestId,
+        deviceId: deviceId,
+        status: "error",
+        message:
+          "Server PIN is not configured (TM_PIN). Run the setup steps in app-scripts/README.md before syncing.",
+      });
+    }
+    const providedPin = data.secretPin === null || data.secretPin === undefined
+      ? ""
+      : String(data.secretPin);
+    if (providedPin !== expectedPin) {
+      return jsonOutput_({
+        requestId: requestId,
+        deviceId: deviceId,
+        status: "error",
+        message: "Sai ma PIN bao mat!",
+      });
+    }
+
+    const lock = LockService.getScriptLock();
+    let acquired = false;
+    try {
+      try {
+        lock.waitLock(30000);
+        acquired = true;
+      } catch (lockError) {
+        return jsonOutput_({
+          requestId: requestId,
+          deviceId: deviceId,
+          schemaVersion: SCHEMA_VERSION,
+          status: "locked",
+          message: "Another sync is in progress. Retry in a few seconds.",
+        });
+      }
+
+      // Validate every tab before the first write, so a missing header cannot
+      // leave a half-written scan behind.
+      const tabNames = Object.keys(SCHEMA_V2);
+      for (let i = 0; i < tabNames.length; i++) {
+        getHeaderMap_(getRequiredSheet_(ss, tabNames[i]), SCHEMA_V2[tabNames[i]]);
+      }
+
+      const result = upsertDevice_(ss, data);
+      const historyRow = appendScanHistory_(ss, data, result.action, result.row);
+      let licenseRowsWritten = 0;
+      if (result.action !== "conflict") {
+        licenseRowsWritten = appendLicenses_(ss, data);
+      }
+      appendSyncEvent_(ss, data, result.action, result.row);
+      SpreadsheetApp.flush();
+
+      return jsonOutput_({
+        requestId: requestId,
+        deviceId: deviceId,
+        deviceAction: result.action,
+        deviceRow: result.row,
+        historyRow: historyRow,
+        licenseRowsWritten: licenseRowsWritten,
+        schemaVersion: SCHEMA_VERSION,
+        status: result.action,
+      });
+    } finally {
+      if (acquired) {
+        lock.releaseLock();
       }
     }
-
-    const rowData = [
-      data.Thoi_Gian_Check ||
-        Utilities.formatDate(
-          new Date(),
-          Session.getScriptTimeZone(),
-          "yyyy-MM-dd HH:mm:ss",
-        ),
-      data.Ten_May || "",
-      data.UUID_Mainboard || "",
-      data.Model_Mainboard || "",
-      data.Serial_Mainboard || "",
-      data.Phien_Ban_Win || "",
-      data.Trang_Thai_Win || "",
-      data.Key_Win_5_Cuoi || "",
-      data.Phien_Ban_Office || "",
-      data.Trang_Thai_Office || "",
-      data.Key_Office_5_Cuoi || "",
-      data.Nguon_Nhap || "Script .bat",
-      data.Ghi_Chu || "",
-    ];
-
-    if (rowIndex > 0 && data.Cap_Nhat_Trung === true) {
-      sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
-      return ContentService.createTextOutput(
-        JSON.stringify({ status: "updated", row: rowIndex }),
-      ).setMimeType(ContentService.MimeType.JSON);
-    } else {
-      sheet.appendRow(rowData);
-      return ContentService.createTextOutput(
-        JSON.stringify({ status: "inserted" }),
-      ).setMimeType(ContentService.MimeType.JSON);
-    }
   } catch (err) {
-    return ContentService.createTextOutput(
-      JSON.stringify({ status: "error", message: err.toString() }),
-    ).setMimeType(ContentService.MimeType.JSON);
+    return jsonOutput_({
+      requestId: requestId,
+      deviceId: deviceId,
+      status: "error",
+      message: err && err.message ? String(err.message) : String(err),
+    });
   }
+}
+
+function invalidField_(requestId, deviceId, field) {
+  return jsonOutput_({
+    requestId: requestId,
+    deviceId: deviceId,
+    status: "invalid",
+    field: field,
+    message: "Missing required field: " + field,
+  });
 }
 
 // Hàm xử lý khi mở link Web App trực tiếp trên trình duyệt (GET)
 function doGet(e) {
-  return ContentService.createTextOutput(
-    JSON.stringify({
-      status: "online",
-      message:
-        "API Quan ly Ban quyen Windows & Office dang hoat dong tot! Hay gui du lieu tu file .bat (POST).",
-    }),
-  ).setMimeType(ContentService.MimeType.JSON);
+  return jsonOutput_({
+    status: "online",
+    message:
+      "API Quan ly Ban quyen Windows & Office dang hoat dong tot! Hay gui du lieu tu file .bat (POST).",
+  });
 }
 
 function getFormConfigForBat() {
