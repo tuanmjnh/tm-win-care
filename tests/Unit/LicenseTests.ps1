@@ -80,6 +80,34 @@ Assert-Test -Name "Braced all-zero GUID falls through to hardware fingerprint" -
     return ($id.Source -eq "Hardware" -and $id.DeviceId.StartsWith("HW:"))
 }
 
+$osppFixture = Get-Content (Join-Path $PSScriptRoot "../Fixtures/ospp-dstatusall.txt") -Raw
+
+Assert-Test -Name "Ospp text parses into one record per license block" -TestBlock {
+    $recs = @(ConvertFrom-OsppStatus -Text $osppFixture)
+    return ($recs.Count -eq 2 -and
+            $recs[0].OfficeSkuId -eq "11111111-2222-3333-4444-555555555555" -and
+            $recs[1].OfficeLicenseStatus -match "OOB_GRACE" -and
+            $recs[1].OfficePartialProductKey -eq "ABCDE")
+}
+
+Assert-Test -Name "One suffix match is Exact" -TestBlock {
+    $m = Resolve-OfficeKeyMatch -PartialKey "ABCDE" -Candidates @("BBBBB-CCCCC-DDDDD-FFFFF-ABCDE")
+    return ($m.Status -eq "Exact" -and $m.FullKey -eq "BBBBB-CCCCC-DDDDD-FFFFF-ABCDE")
+}
+
+Assert-Test -Name "Two suffix matches are Ambiguous and return both" -TestBlock {
+    $m = Resolve-OfficeKeyMatch -PartialKey "ABCDE" -Candidates @(
+        "BBBBB-CCCCC-DDDDD-FFFFF-ABCDE",
+        "GGGGG-HHHHH-JJJJJ-KKKKK-ABCDE")
+    return ($m.Status -eq "Ambiguous" -and $m.Matches.Count -eq 2 -and $null -eq $m.FullKey)
+}
+
+Assert-Test -Name "No match and unavailable source are distinct" -TestBlock {
+    $none = Resolve-OfficeKeyMatch -PartialKey "ABCDE" -Candidates @("BBBBB-CCCCC-DDDDD-FFFFF-ZZZZZ")
+    $unavailable = Resolve-OfficeKeyMatch -PartialKey "ABCDE" -Candidates $null
+    return ($none.Status -eq "NoCandidate" -and $unavailable.Status -eq "Unavailable")
+}
+
 Write-Host "=========================================================" -ForegroundColor Cyan
 Write-Host " Results: $passed passed, $failed failed." -ForegroundColor $(if ($failed -eq 0) { "Green" } else { "Red" })
 Write-Host "=========================================================" -ForegroundColor Cyan

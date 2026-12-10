@@ -1,5 +1,5 @@
 # TM-WinCare - Licensing Data Model
-# Pure-data helpers for product-key decoding, masking and device identity.
+# Pure-data helpers for product-key decoding, masking, device identity and Office licenses.
 # No UI, no external module dependencies: safe to concatenate into a single-file bundle.
 
 function ConvertFrom-DigitalProductId {
@@ -138,4 +138,176 @@ function Get-TMDeviceIdentity {
         DeviceId = $deviceId
         Source   = "Local"
     }
+}
+
+function ConvertFrom-OsppStatus {
+    param (
+        [string[]]$Text
+    )
+
+    $fieldMap = [ordered]@{
+        'LICENSE NAME'                               = 'OfficeLicenseName'
+        'LICENSE DESCRIPTION'                        = 'OfficeLicenseDescription'
+        'LICENSE STATUS'                             = 'OfficeLicenseStatus'
+        'ERROR CODE'                                 = 'OfficeErrorCode'
+        'LAST 5 CHARACTERS OF INSTALLED PRODUCT KEY' = 'OfficePartialProductKey'
+        'SKU ID'                                     = 'OfficeSkuId'
+    }
+
+    $records = @()
+    $current = $null
+
+    foreach ($chunk in $Text) {
+        if ($null -eq $chunk) { continue }
+        foreach ($line in ($chunk -split "`r?`n")) {
+            $colon = $line.IndexOf(':')
+            if ($colon -lt 1) { continue }
+            $label = $line.Substring(0, $colon).Trim().ToUpperInvariant()
+            if (-not $fieldMap.Contains($label)) { continue }
+            $value = $line.Substring($colon + 1).Trim()
+
+            if ($label -eq 'LICENSE NAME') {
+                $current = [PSCustomObject][ordered]@{
+                    OfficeLicenseName        = ''
+                    OfficeLicenseDescription = ''
+                    OfficeLicenseStatus      = ''
+                    OfficeErrorCode          = ''
+                    OfficePartialProductKey  = ''
+                    OfficeSkuId              = ''
+                }
+                $records += $current
+            }
+            if ($null -eq $current) { continue }
+            $current.($fieldMap[$label]) = $value
+        }
+    }
+
+    return $records
+}
+
+function Resolve-OfficeKeyMatch {
+    param (
+        [string]$PartialKey,
+        [string[]]$Candidates
+    )
+
+    $suffix = if ($null -eq $PartialKey) { '' } else { $PartialKey.Trim().ToUpperInvariant() }
+    # Only the last five characters of a product key are ever published by ospp.
+    if ($suffix.Length -gt 5) { $suffix = $suffix.Substring($suffix.Length - 5) }
+
+    if ($null -eq $Candidates -or $Candidates.Count -eq 0 -or [string]::IsNullOrEmpty($suffix)) {
+        return [PSCustomObject]@{
+            Status  = 'Unavailable'
+            Matches = @()
+            FullKey = $null
+        }
+    }
+
+    # Compare the candidate's own tail, never -like "*suffix": a malformed candidate must not match.
+    $matches = @($Candidates | Where-Object {
+        $candidate = if ($null -eq $_) { '' } else { $_.Trim().ToUpperInvariant() }
+        $candidate.Length -ge $suffix.Length -and $candidate.Substring($candidate.Length - $suffix.Length) -eq $suffix
+    })
+
+    if ($matches.Count -eq 0) {
+        return [PSCustomObject]@{
+            Status  = 'NoCandidate'
+            Matches = @()
+            FullKey = $null
+        }
+    }
+    if ($matches.Count -eq 1) {
+        return [PSCustomObject]@{
+            Status  = 'Exact'
+            Matches = $matches
+            FullKey = $matches[0]
+        }
+    }
+
+    return [PSCustomObject]@{
+        Status  = 'Ambiguous'
+        Matches = $matches
+        FullKey = $null
+    }
+}
+
+function Get-TMOfficeLicenseRecords {
+    param (
+        [string]$OsppPath
+    )
+
+    $records = @()
+    if ([string]::IsNullOrWhiteSpace($OsppPath) -or -not (Test-Path -LiteralPath $OsppPath)) {
+        return $records
+    }
+
+    $output = $null
+    try {
+        $output = @(& cscript.exe //nologo $OsppPath /dstatusall 2>$null)
+    } catch {
+        $output = $null
+    }
+
+    # /dstatusall is unavailable on some builds; /dstatus still lists the installed keys.
+    if (-not ($output -and (($output -join "`n") -match 'LICENSE NAME:'))) {
+        try {
+            $output = @(& cscript.exe //nologo $OsppPath /dstatus 2>$null)
+        } catch {
+            $output = $null
+        }
+    }
+    if (-not $output) { return $records }
+
+    $parsed = @(ConvertFrom-OsppStatus -Text $output)
+    if ($parsed.Count -eq 0) { return $records }
+
+    # Best-effort full keys: Office Registration stores the same DigitalProductId blob as Windows.
+    $candidates = @()
+    try {
+        $registrationPaths = @(
+            "HKLM:\SOFTWARE\Microsoft\Office\*\Registration\*",
+            "HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\*\Registration\*"
+        )
+        foreach ($path in $registrationPaths) {
+            foreach ($item in @(Get-ItemProperty -Path $path -ErrorAction SilentlyContinue)) {
+                if (-not $item.DigitalProductId) { continue }
+                $key = ConvertFrom-DigitalProductId -DigitalProductId $item.DigitalProductId
+                if ($key -and ($candidates -notcontains $key)) { $candidates += $key }
+            }
+        }
+    } catch {
+        $candidates = @()
+    }
+
+    $installType = if ($OsppPath -match '\\root\\Office') { 'ClickToRun' } else { 'MSI' }
+
+    $version = ''
+    try {
+        $version = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -Name 'VersionToReport' -ErrorAction Stop).VersionToReport
+    } catch {
+        $version = ''
+    }
+
+    foreach ($record in $parsed) {
+        $match = Resolve-OfficeKeyMatch -PartialKey $record.OfficePartialProductKey -Candidates $candidates
+        $productName = ($record.OfficeLicenseName -replace 'Office \d+, ', '' -replace ' edition', '' -replace 'Microsoft ', '').Trim()
+        $records += [PSCustomObject][ordered]@{
+            OfficeLicenseName        = $record.OfficeLicenseName
+            OfficeLicenseDescription = $record.OfficeLicenseDescription
+            OfficeLicenseStatus      = $record.OfficeLicenseStatus
+            OfficeErrorCode          = $record.OfficeErrorCode
+            OfficePartialProductKey  = $record.OfficePartialProductKey
+            OfficeSkuId              = $record.OfficeSkuId
+            OfficeProductName        = $productName
+            OfficeProductId          = ''
+            FullKeyCandidate         = if ($match.FullKey) { $match.FullKey } else { '' }
+            FullKeySource            = if ($match.Status -eq 'Exact') { 'OfficeRegistration' } else { '' }
+            FullKeyMatchStatus       = $match.Status
+            OfficeInstallType        = $installType
+            OfficeVersion            = $version
+            OsppPath                 = $OsppPath
+        }
+    }
+
+    return $records
 }
