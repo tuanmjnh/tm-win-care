@@ -34,9 +34,13 @@ function Invoke-LicenseInventoryCheck {
         return 'Unactivated'
     }
 
+    # Full keys print only after a Y answer and an explicit re-typed confirmation.
     function Read-FullKeyConsentLocal {
-        $answer = [string](Read-Host "Show full product keys? (Y/N)")
-        return ($answer.Trim() -eq 'Y')
+        param ([string]$Prompt = "Show full product keys? (Y/N)")
+        $answer = [string](Read-Host $Prompt)
+        if ($answer.Trim().ToUpperInvariant() -ne 'Y') { return $false }
+        $confirm = [string](Read-Host "Type FULL to confirm showing full product keys")
+        return ($confirm.Trim().ToUpperInvariant() -eq 'FULL')
     }
 
     function Show-TerminalInfoLocal {
@@ -100,7 +104,12 @@ function Invoke-LicenseInventoryCheck {
         Write-Host ("  Product Name      : {0}" -f (Format-ValueLocal $win.ProductName))
         Write-Host ("  License Name      : {0}" -f (Format-ValueLocal $win.LicenseName))
         Write-Host ("  Description       : {0}" -f (Format-ValueLocal $win.LicenseDescription))
-        Write-Host ("  Status            : {0} (license code {1})" -f (Format-ValueLocal $win.LicenseStatusText), $win.LicenseStatus)
+        # No SoftwareLicensingProduct record means there is no recorded code to quote.
+        if ($win.LicenseStatusText -and $win.LicenseStatusText -ne 'Unknown') {
+            Write-Host ("  Status            : {0} (license code {1})" -f $win.LicenseStatusText, $win.LicenseStatus)
+        } else {
+            Write-Host ("  Status            : {0}" -f (Format-ValueLocal $win.LicenseStatusText))
+        }
         Write-Host ("  Channel           : {0}" -f (Format-ValueLocal $win.LicenseChannel))
         Write-Host ("  Partial Key       : {0}" -f (Format-ValueLocal $win.PartialProductKey))
 
@@ -147,7 +156,9 @@ function Invoke-LicenseInventoryCheck {
             Write-Host ("     Status         : {0}" -f (Format-ValueLocal $record.OfficeLicenseStatus))
             Write-Host ("     Error Code     : {0}" -f (Format-ValueLocal $record.OfficeErrorCode))
             Write-Host ("     Partial Key    : {0}" -f (Format-ValueLocal $record.OfficePartialProductKey))
-            Write-Host ("     Product Key    : {0} (match: {1})" -f (Format-KeyLocal $officeKey $showFull), (Format-ValueLocal $record.FullKeyMatchStatus)) -ForegroundColor Cyan
+            $keyLabel = Format-KeyLocal $officeKey $showFull
+            if (-not $record.FullKeyCandidate -and $record.OfficePartialProductKey) { $keyLabel = "$keyLabel (partial only)" }
+            Write-Host ("     Product Key    : {0} (match: {1})" -f $keyLabel, (Format-ValueLocal $record.FullKeyMatchStatus)) -ForegroundColor Cyan
             Write-Host ("     SKU ID         : {0}" -f (Format-ValueLocal $record.OfficeSkuId))
             Write-Host ("     Version        : {0} ({1})" -f (Format-ValueLocal $record.OfficeVersion), (Format-ValueLocal $record.OfficeInstallType))
             Write-Host ("     OSPP           : {0}" -f (Format-ValueLocal $record.OsppPath))
@@ -169,8 +180,7 @@ function Invoke-LicenseInventoryCheck {
             return
         }
 
-        $answer = [string](Read-Host "Include full product keys? (Y/N)")
-        $includeFullKeys = ($answer.Trim() -eq 'Y')
+        $includeFullKeys = Read-FullKeyConsentLocal -Prompt "Include full product keys? (Y/N)"
 
         $folder = [System.Environment]::GetFolderPath('Desktop')
         if ([string]::IsNullOrWhiteSpace($folder)) { $folder = $env:TEMP }
