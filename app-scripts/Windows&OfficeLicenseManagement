@@ -1255,7 +1255,7 @@ function doPost(e) {
       appendSyncEvent_(ss, data, result.action, result.row);
       SpreadsheetApp.flush();
 
-      return jsonOutput_({
+      const application = {
         requestId: requestId,
         deviceId: deviceId,
         deviceAction: result.action,
@@ -1264,7 +1264,15 @@ function doPost(e) {
         licenseRowsWritten: licenseRowsWritten,
         schemaVersion: SCHEMA_VERSION,
         status: result.action,
-      });
+      };
+      if (result.action === "conflict") {
+        application.message =
+          "Device_ID " +
+          deviceId +
+          " exists on more than one Devices row. Nothing was written to Devices; " +
+          "a human must merge the duplicate rows before this machine can sync.";
+      }
+      return jsonOutput_(application);
     } finally {
       if (acquired) {
         lock.releaseLock();

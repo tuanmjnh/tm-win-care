@@ -438,6 +438,43 @@ function countRows(ss, name) {
   return ss.getSheetByName(name).dataRows().length;
 }
 
+// A second machine, dev-2, that reports the same hostname as dev-1. Hardware
+// values differ so a hostname-keyed write is visible. §6.7-3/4/6, §10.7-2/3.
+function makeSecondDevicePayload(overrides) {
+  return makePayload(
+    deepMerge(
+      {
+        requestId: "req-b1",
+        device: { deviceId: "dev-2", computerName: "PC-A" },
+        scan: { scanId: "scan-b1", scannedAt: "2026-12-10T09:35:00.0000000+07:00" },
+        inventory: {
+          windows: {
+            ComputerName: "PC-A",
+            SystemUuid: "uuid-2",
+            BaseboardSerial: "BS-2",
+            PartialProductKey: "FGHIJ",
+            Keys: [
+              {
+                KeySource: "InstalledRegistry",
+                ProductName: "Win 11 Pro",
+                Description: "Installed key",
+                LicenseStatus: 1,
+                PartialProductKey: "FGHIJ",
+                FullKeyAvailable: true,
+                FullKey: "XXXXX-XXXXX-XXXXX-XXXXX-FGHIJ",
+                IsCurrentInstalledKey: true,
+                MatchConfidence: "Exact",
+                DetectionNotes: "matched active license",
+              },
+            ],
+          },
+        },
+      },
+      overrides || {},
+    ),
+  );
+}
+
 // Legacy tab headers as they exist in the wild: snake_case, Vietnamese, or both.
 const LEGACY_HEADERS = [
   "Ten_May",
@@ -721,6 +758,73 @@ test("second scan updates the same row and preserves First_Seen_At and Notes", (
   assert.strictEqual(lastEvent[env.ss.getSheetByName("SyncEvents").column("Decision")], "updated");
 });
 
+test("a second machine with the same hostname gets its own row", () => {
+  const env = makeEnv();
+  post(env.api, makePayload());
+  const devices = env.ss.getSheetByName("Devices");
+  devices.getRange(2, devices.column("Notes") + 1).setValue("first machine note");
+
+  const response = post(env.api, makeSecondDevicePayload());
+
+  assert.strictEqual(response.status, "inserted");
+  assert.strictEqual(response.deviceAction, "inserted");
+  assert.strictEqual(devices.dataRows().length, 2, "a shared hostname is not the lookup key");
+  assert.deepStrictEqual(
+    devices.dataRows().map((row) => row[devices.column("Device_ID")]),
+    ["dev-1", "dev-2"],
+  );
+  assert.deepStrictEqual(
+    devices.dataRows().map((row) => row[devices.column("Computer_Name")]),
+    ["PC-A", "PC-A"],
+  );
+  // The new machine must not rewrite the first machine's row.
+  assert.strictEqual(devices.cell(2, "First_Seen_At"), "2026-12-10T09:31:00.0000000+07:00");
+  assert.strictEqual(devices.cell(2, "Notes"), "first machine note");
+  assert.strictEqual(devices.cell(2, "System_UUID"), "uuid-1");
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 2);
+});
+
+test("a second machine's repeat scan appends history without touching the first machine", () => {
+  const env = makeEnv();
+  post(env.api, makePayload());
+  post(
+    env.api,
+    makePayload({
+      requestId: "req-2",
+      scan: { scanId: "scan-2", scannedAt: "2026-12-11T10:00:00.0000000+07:00" },
+    }),
+  );
+  const devices = env.ss.getSheetByName("Devices");
+  devices.getRange(2, devices.column("Notes") + 1).setValue("first machine note");
+
+  const first = post(env.api, makeSecondDevicePayload());
+  assert.strictEqual(first.status, "inserted");
+
+  const response = post(
+    env.api,
+    makeSecondDevicePayload({
+      requestId: "req-b2",
+      scan: { scanId: "scan-b2", scannedAt: "2026-12-11T11:00:00.0000000+07:00" },
+    }),
+  );
+
+  assert.strictEqual(response.status, "updated");
+  assert.strictEqual(response.deviceRow, 3, "dev-2 keeps its own row");
+  assert.strictEqual(devices.dataRows().length, 2, "repeat scans add no device row");
+  assert.strictEqual(devices.cell(3, "Device_ID"), "dev-2");
+  assert.strictEqual(devices.cell(3, "Computer_Name"), "PC-A");
+  assert.strictEqual(devices.cell(3, "First_Seen_At"), "2026-12-10T09:35:00.0000000+07:00");
+  assert.strictEqual(devices.cell(3, "Last_Seen_At"), "2026-12-11T11:00:00.0000000+07:00");
+
+  // dev-1's row is exactly as its own second scan left it.
+  assert.strictEqual(devices.cell(2, "Device_ID"), "dev-1");
+  assert.strictEqual(devices.cell(2, "First_Seen_At"), "2026-12-10T09:31:00.0000000+07:00");
+  assert.strictEqual(devices.cell(2, "Last_Seen_At"), "2026-12-11T10:00:00.0000000+07:00");
+  assert.strictEqual(devices.cell(2, "Notes"), "first machine note");
+
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 4);
+});
+
 test("duplicate device ids report a conflict, write history only, and never duplicate rows", () => {
   const env = makeEnv();
   post(env.api, makePayload());
@@ -741,6 +845,11 @@ test("duplicate device ids report a conflict, write history only, and never dupl
 
   assert.strictEqual(response.status, "conflict");
   assert.strictEqual(response.deviceAction, "conflict");
+  assert.ok(
+    typeof response.message === "string" && response.message.length > 0,
+    "conflict must explain itself to the operator",
+  );
+  assert.ok(/merge/i.test(response.message), "message must say a human has to merge the rows");
   assert.strictEqual(devices.dataRows().length, 2, "conflict writes no Devices row");
   assert.strictEqual(countRows(env.ss, "Licenses"), licensesBefore, "conflict writes no Licenses row");
 
