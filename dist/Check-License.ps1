@@ -1337,7 +1337,7 @@ function Invoke-UninstallWindowsKey {
     }
 
     Write-Success "Verified: Windows no longer reports an installed partial product key."
-    Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key and its registry copy were removed."
+    Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key was removed."
     Write-WarningMessage "Restart Windows to finish clearing the activation state."
     Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled, registry clear requested, verification passed"
     Pause-Screen
@@ -1603,8 +1603,8 @@ function Invoke-LicenseInventoryCheck {
 
         $status = [string]$response.status
         if ($status -ne 'inserted' -and $status -ne 'updated') {
-            Write-Host "[!] Sync failed: server status '$status'." -ForegroundColor Red
-            if ($response.message) { Write-Host "    Server message: $($response.message)" -ForegroundColor Red }
+            $detail = if ($response.message) { [string]$response.message } else { "server status '$status'" }
+            Write-Host "[!] Sync failed: $detail." -ForegroundColor Red
             Pause-Screen
             return
         }

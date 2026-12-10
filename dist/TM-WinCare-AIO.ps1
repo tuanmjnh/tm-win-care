@@ -837,6 +837,10 @@ function Request-Elevation {
     if (Test-IsAdmin) { return $true }
 
     Write-WarningMessage "Administrator elevation required to $Reason."
+    if (-not $PSScriptRoot) {
+        Write-InfoMessage "Save TM-WinCare to a folder and run TM-WinCare-AIO.cmd as Administrator."
+        return $false
+    }
     Write-Host " Would you like to restart in an elevated Administrator session? (Y/N): " -ForegroundColor Cyan -NoNewline
     $ans = Read-Host
     if ($ans.Trim().ToUpper() -eq "Y") {
@@ -1032,6 +1036,7 @@ function New-TMBackupSession {
         taskId = $TaskId
         description = $Description
         createdAt = (Get-Date).ToString("o")
+        osBuild = [System.Environment]::OSVersion.Version.ToString()
         machine = [System.Environment]::MachineName
         user = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName)"
         registry = @()
@@ -1403,7 +1408,7 @@ function Show-TMDashboard {
 
 function Export-TMDashboardText {
     param ([System.Collections.IDictionary]$Properties)
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "SystemReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
@@ -1425,7 +1430,7 @@ function Export-TMDashboardText {
 
 function Export-TMDashboardJson {
     param ([System.Collections.IDictionary]$Properties)
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "SystemReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".json"
     $fullPath = Join-Path $reportDir $filename
 
@@ -2783,7 +2788,7 @@ function Invoke-UninstallWindowsKey {
     }
 
     Write-Success "Verified: Windows no longer reports an installed partial product key."
-    Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key and its registry copy were removed."
+    Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key was removed."
     Write-WarningMessage "Restart Windows to finish clearing the activation state."
     Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled, registry clear requested, verification passed"
     Pause-Screen
@@ -3051,8 +3056,8 @@ function Invoke-LicenseInventoryCheck {
 
         $status = [string]$response.status
         if ($status -ne 'inserted' -and $status -ne 'updated') {
-            Write-Host "[!] Sync failed: server status '$status'." -ForegroundColor Red
-            if ($response.message) { Write-Host "    Server message: $($response.message)" -ForegroundColor Red }
+            $detail = if ($response.message) { [string]$response.message } else { "server status '$status'" }
+            Write-Host "[!] Sync failed: $detail." -ForegroundColor Red
             Pause-Screen
             return
         }
@@ -4174,7 +4179,7 @@ function Invoke-RepairPipeline {
 
 function Export-MaintenanceReport {
     Write-SubHeader "EXPORT DISK & MAINTENANCE REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "MaintenanceReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
@@ -4348,7 +4353,7 @@ function Test-TMWindowsUpdateCentrallyManaged {
                 $parts += "$name"
             }
         }
-        $reason = "Windows Update policies present: $($parts -join ', ')"
+        $reason = "Windows Update policies present: $($parts -join ', ') (these may have been set by TM-WinCare itself; [7] restores the previous state)"
     }
 
     return [PSCustomObject]@{
@@ -4774,6 +4779,7 @@ function Restore-TMWindowsUpdateDefaults {
 function Show-TMWindowsUpdateMenu {
     while ($true) {
         Write-Header "WINDOWS UPDATE MANAGER"
+        Write-WarningMessage "Disabling updates stops security and quality patches. [7] restores the previous defaults."
         Write-Host "[1] Audit Windows Update Status"
         Write-Host "[2] Open Windows Update Settings"
         Write-Host "[3] Pause Updates / Manage Pause Period"
@@ -5017,7 +5023,7 @@ function Show-FirewallSharingRules {
 
 function Export-NetworkReport {
     Write-SubHeader "EXPORT NETWORK DIAGNOSTIC REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "NetworkReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
@@ -5353,7 +5359,7 @@ function Show-PrinterAccessDeniedGuide {
 
 function Export-PrinterReport {
     Write-SubHeader "EXPORT PRINTER CONFIGURATION REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "PrinterReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
