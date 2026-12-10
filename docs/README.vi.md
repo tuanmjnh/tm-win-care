@@ -118,13 +118,13 @@ cd tm-win-care
 10. **Tài khoản & quyền truy cập**: Liệt kê tài khoản local (`Get-LocalUser`); tạo tài khoản scan; mở giao diện `lusrmgr.msc`, `netplwiz` và Credential Manager.
 11. **Quick Commands**: Thư viện hơn 20 câu lệnh quản trị phổ biến (winver, msinfo32, devmgmt, diskmgmt, services, perfmon, ncpa.cpl, sfc, dism...) hỗ trợ chạy trực tiếp hoặc sao chép vào Clipboard.
 12. **Backup & Restore**: Quản lý lịch sử các bản sao lưu, xem chi tiết manifest JSON, thực hiện hoàn tác (Rollback) khôi phục lại các giá trị Registry và dịch vụ về trạng thái ban đầu.
-13. **Windows Update Management**: Audit chỉ đọc trạng thái policy, dịch vụ (`wuauserv`, `BITS`, `UsoSvc`) và scheduled task; các chế độ có tên: **[4] Recommended Update Configuration** (ghi `AUOptions=4` / `NoAutoUpdate=0`, giữ cập nhật bảo mật tự động), **[5] Disable Automatic Updates (Advanced)** (chỉ ghi policy: `NoAutoUpdate=1` / `AUOptions=1`), **[6] Disable Windows Update (Temporary / High Risk)** (dừng và tắt 3 dịch vụ cùng 4 task cập nhật, không xóa file nào) và **[7] Restore Windows Update Defaults** (hoàn tác snapshot `WU_*` mới nhất rồi kiểm chứng). Chế độ tạm dừng chỉ mở Windows Settings, TM-WinCare không ghi giá trị pause. Mọi chế độ đều bị từ chối khi không có quyền Admin hoặc khi Windows Update do Domain / WSUS / MDM / Group Policy quản lý. **Tắt Windows Update không bao giờ nằm trong profile mặc định hay profile tối ưu an toàn**, và không thành phần cập nhật nào bị xóa.
+13. **Windows Update Management**: Audit chỉ đọc trạng thái policy, dịch vụ (`wuauserv`, `BITS`, `UsoSvc`) và scheduled task; các chế độ có tên: **[4] Recommended Update Configuration** (ghi `AUOptions=4` / `NoAutoUpdate=0`, giữ cập nhật bảo mật tự động), **[5] Disable Automatic Updates (Advanced)** (chỉ ghi policy: `NoAutoUpdate=1` / `AUOptions=1`), **[6] Disable Windows Update (Temporary / High Risk)** (dừng và tắt 3 dịch vụ cùng 4 task cập nhật) và **[7] Restore Windows Update Defaults** (hoàn tác snapshot `WU_*` mới nhất rồi kiểm chứng). Chế độ tạm dừng chỉ mở Windows Settings, TM-WinCare không ghi giá trị pause. Các chế độ **[4]–[6]** cần quyền Admin và bị từ chối khi Windows Update do Domain / WSUS / MDM / Group Policy quản lý; **[7] Restore là đường thoát và luôn chạy được** (vẫn cần Admin), nên máy bị quản lý vẫn hoàn tác được. Các chế độ cập nhật không xóa thành phần cập nhật, binary dịch vụ hay file nào; tính năng dọn cache Windows Update riêng trong Auto Care chỉ xóa file cập nhật đã tải trong `SoftwareDistribution\Download` và có xác nhận riêng. **Tắt Windows Update không bao giờ nằm trong profile mặc định hay profile tối ưu an toàn.**
 
 **Lưu ý bản quyền, quyền riêng tư & đồng bộ:**
 - **Product key bị che mặc định** (`*****-*****-*****-*****-XXXXX`). Muốn xem hoặc xuất full key phải chọn tường minh: trả lời `Y` rồi gõ đúng chữ `FULL`. Payload gửi Sheets có tùy chọn full key nhưng mặc định tắt và client không bật, nên dữ liệu đồng bộ luôn ở dạng đã che.
 - **Khôi phục full key Office chỉ là best-effort**: Office chỉ công bố 5 ký tự cuối, nên full key chỉ được gắn khi khớp duy nhất một key tìm được. Hai bản quyền trùng hậu tố bị đánh dấu `Ambiguous` và **không bao giờ tự chọn**.
 - **Danh tính thiết bị dùng device ID, không dùng hostname**: ưu tiên System UUID, sau đó hash serial bo mạch, cuối cùng là GUID cục bộ bền vững. Đổi tên máy vẫn giữ nguyên dòng; hai máy trùng hostname vẫn là hai dòng.
-- **Gỡ bản quyền là thao tác độc lập, có kiểm chứng**: Windows dùng `slmgr /upk` + `/cpky` rồi đọc lại licensing store và báo lỗi nếu vẫn còn partial key hoặc trạng thái kích hoạt; không bao giờ tuyên bố `/upk` xóa được key OEM trong firmware hay digital entitlement (cả hai đều tồn tại sau đó). Office dùng `ospp /unpkey` (chỉ nhận 5 ký tự cuối) nên **từ chối** hậu tố dùng chung cho 2 bản quyền, và chỉ xác nhận thành công khi đọc lại kho bản quyền.
+- **Gỡ bản quyền là thao tác độc lập, có kiểm chứng**: Windows dùng `slmgr /upk` + `/cpky` rồi đọc lại licensing store và báo lỗi nếu vẫn còn partial key hoặc trạng thái kích hoạt; không bao giờ tuyên bố `/upk` xóa được key OEM trong firmware hay digital entitlement (cả hai đều tồn tại sau đó). Vì vậy `Verify-WindowsUninstall` vẫn báo lỗi khi digital entitlement hoặc key OEM còn `LicenseStatus = 1` — đó là hành vi đúng, không phải tính năng hỏng. Office dùng `ospp /unpkey` (chỉ nhận 5 ký tự cuối) nên **từ chối** hậu tố dùng chung cho 2 bản quyền, và chỉ xác nhận thành công khi đọc lại kho bản quyền.
 - **Đồng bộ Google Sheets theo schema v2** với 4 tab (`Devices`, `ScanHistory`, `Licenses`, `SyncEvents`): mỗi máy một dòng thiết bị, mỗi lần quét thêm một dòng lịch sử. Hướng dẫn triển khai, bảng mã phản hồi và runbook migrate một lần nằm tại [`app-scripts/README.md`](../app-scripts/README.md).
 
 ---
@@ -152,6 +152,7 @@ tm-win-care/
 │  ├─ TM-WinCare-AIO.ps1        # File PowerShell All-In-One (chạy qua irm)
 │  ├─ TM-WinCare-AIO.cmd        # File CMD All-In-One (double-click chạy ngay)
 │  └─ TM-WinCare-Portable.zip   # Gói zip portable đầy đủ
+├─ app-scripts/                 # Endpoint Google Apps Script schema v2 + runbook migrate
 └─ tests/                       # Bộ kiểm thử Unit test tầng Core và Modules
 ```
 
@@ -204,7 +205,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Unit\UpdateManagerTe
 ```
 
 ### Vẫn phải kiểm thử thủ công
-Bộ test tự động không thay đổi trạng thái thật: không áp policy Windows Update, không đổi start mode của dịch vụ, không gỡ bản quyền và không ghi lên Google Sheet thật. Trước khi phát hành, hãy chạy [`.superpowers/sdd/2026-12-10-tm-wincare-audit-upgrade/manual-smoke-checklist.md`](../.superpowers/sdd/2026-12-10-tm-wincare-audit-upgrade/manual-smoke-checklist.md) trên một máy Windows 10 và một máy Windows 11 thật.
+Bộ test tự động không thay đổi trạng thái thật: không áp policy Windows Update, không đổi start mode của dịch vụ, không gỡ bản quyền và không ghi lên Google Sheet thật. Trước khi phát hành, hãy chạy [`manual-smoke-checklist.md`](manual-smoke-checklist.md) trên một máy Windows 10 và một máy Windows 11 thật.
 
 ---
 

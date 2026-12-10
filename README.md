@@ -34,7 +34,7 @@ iex (curl.exe -s --doh-url https://1.1.1.1/dns-query https://raw.githubuserconte
 ```
 
 #### 🔹 2. Fast Launch: Windows & Office License & IT Inventory Tool:
-Instantly decodes 25-character product keys, motherboard serial, UUID, and syncs directly to Google Sheets or Form:
+Scans Windows and Office licence state with product keys masked by default (full keys only after an explicit `Y` + `FULL` confirmation), reads motherboard serial and UUID, and syncs to Google Sheets or Form:
 ```powershell
 irm https://raw.githubusercontent.com/tuanmjnh/tm-win-care/main/dist/Check-License.ps1 | iex
 ```
@@ -119,14 +119,14 @@ cd tm-win-care
 10. **Accounts**: Local user inventory, user management, and Credential Manager shortcuts.
 11. **Quick Commands**: Fast launcher for 20+ Windows diagnostic applets (devmgmt, diskmgmt, perfmon, ncpa, etc.).
 12. **Backup & Restore**: View snapshot manifests and perform 1-click state rollback.
-13. **Windows Update Management**: Read-only audit of update policies, services (`wuauserv`, `BITS`, `UsoSvc`) and scheduled tasks, plus named modes: **[4] Recommended Update Configuration** (writes `AUOptions=4` / `NoAutoUpdate=0`, keeping automatic security updates on), **[5] Disable Automatic Updates (Advanced)** (policy-only: `NoAutoUpdate=1` / `AUOptions=1`), **[6] Disable Windows Update (Temporary / High Risk)** (stops and disables the three services and four update tasks, no files deleted) and **[7] Restore Windows Update Defaults** (rolls back the newest `WU_*` snapshot and verifies it). Pause only opens Windows Settings — TM-WinCare writes no pause values. Every mode is refused without admin and when update state is centrally managed (domain-joined, WSUS, MDM or Group Policy). **Windows Update disabling is never part of the default or safe optimization profiles**, and no update component, service binary or file is ever deleted.
+13. **Windows Update Management**: Read-only audit of update policies, services (`wuauserv`, `BITS`, `UsoSvc`) and scheduled tasks, plus named modes: **[4] Recommended Update Configuration** (writes `AUOptions=4` / `NoAutoUpdate=0`, keeping automatic security updates on), **[5] Disable Automatic Updates (Advanced)** (policy-only: `NoAutoUpdate=1` / `AUOptions=1`), **[6] Disable Windows Update (Temporary / High Risk)** (stops and disables the three services and four update tasks) and **[7] Restore Windows Update Defaults** (rolls back the newest `WU_*` snapshot and verifies it). Pause only opens Windows Settings — TM-WinCare writes no pause values. Modes **[4]–[6]** require admin and are refused when update state is centrally managed (domain-joined, WSUS, MDM or Group Policy); **[7] Restore is the escape hatch and always runs** (admin still required), so a managed machine can still be rolled back. The update modes never delete an update component, service binary or file; the separate Auto Care Windows Update cache purge only clears downloaded update files under `SoftwareDistribution\Download` and asks for its own confirmation. **Windows Update disabling is never part of the default or safe optimization profiles.**
 
 ---
 
 ## 🔑 Fast License & IT Inventory Feature (`Check_License_Pro`)
 
 A dedicated utility tailored for IT technicians deploying or auditing company workstations:
-- Scans Windows licence state plus Motherboard UUID, Model and Serial Number via CIM, and collects Windows and Office licence records from the Registry, DigitalProductId, BackupProductKey and the BIOS ACPI MSDM table.
+- Scans Windows licence state plus Motherboard UUID, Model and Serial Number via CIM, and collects Windows and Office licence records from the Registry, `DigitalProductId`, `BackupProductKey`, and the OEM key Windows exposes at `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform\OA3xOriginalProductKey` (that value is populated from the firmware MSDM table when present; the tool reads the registry value, not the firmware).
 - **Full product keys are masked by default** (`*****-*****-*****-*****-XXXXX`). Printing or exporting full keys is opt-in: each flow asks for `Y` and then requires the literal word `FULL`. The Sheets payload also carries a full-key option that is off unless a caller explicitly turns it on — the shipped client never does, so synced rows stay masked.
 - **Office full-key recovery is best-effort.** Office publishes only the last five characters of its keys, so a full key is attached only when exactly one recovered key matches that suffix. Two licences sharing a suffix are reported as `Ambiguous` and never auto-resolved; no full key is guessed.
 - Device identity is a **device ID, not the hostname**: the system UUID, else a SHA-256 hash of board serial + manufacturer + model, else a persistent local GUID. Renaming a PC keeps the same row; two PCs sharing a hostname stay two rows.
@@ -135,7 +135,7 @@ A dedicated utility tailored for IT technicians deploying or auditing company wo
 
 ### Standalone, verified removal
 Key removal is no longer a fire-and-forget `slmgr` / `ospp` call:
-- **Windows**: `slmgr /upk` + `/cpky`, then the licensing store is re-read and the operation is reported as failed if a partial key or an activated licence still remains. Removal never claims that `/upk` erases an OEM firmware key or a digital entitlement — both survive it, and the UI says so.
+- **Windows**: `slmgr /upk` + `/cpky`, then the licensing store is re-read and the operation is reported as failed if a partial key or an activated licence still remains. Removal never claims that `/upk` erases an OEM firmware key or a digital entitlement — both survive it, and the UI says so. `Verify-WindowsUninstall` therefore still reports failure when a digital entitlement or OEM key keeps `LicenseStatus = 1`; that is expected, not a broken removal.
 - **Office**: `ospp /unpkey` only supports the last five characters, so a suffix shared by two licences is refused instead of risking the wrong key. Success is verified against the licence store, not the command's own message.
 
 ### Google Sheets endpoint, deployment and migration
@@ -179,7 +179,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Unit\UpdateManagerTe
 ```
 
 ### Manual verification still required
-The automated suites never touch live state: they do not apply Windows Update policies, change service start modes, remove a licence, or write to a real sheet. Before a release, run [`.superpowers/sdd/2026-12-10-tm-wincare-audit-upgrade/manual-smoke-checklist.md`](.superpowers/sdd/2026-12-10-tm-wincare-audit-upgrade/manual-smoke-checklist.md) on a real Windows 10 and a real Windows 11 machine.
+The automated suites never touch live state: they do not apply Windows Update policies, change service start modes, remove a licence, or write to a real sheet. Before a release, run [`docs/manual-smoke-checklist.md`](docs/manual-smoke-checklist.md) on a real Windows 10 and a real Windows 11 machine.
 
 ---
 
