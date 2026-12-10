@@ -84,6 +84,21 @@ Assert-Test -Name "Plan verification reports missing values" -TestBlock {
     return ($r.Applied -eq $false -and $r.Mismatches -match "AUOptions")
 }
 
+Assert-Test -Name "Restore selects only TM-WinCare update snapshots" -TestBlock {
+    $backups = @(
+        [pscustomobject]@{ Id = "2026-01-01_000000"; TaskId = "AUTO_OPT_FULL" },
+        [pscustomobject]@{ Id = "2026-01-02_000000"; TaskId = "WU_RECOMMENDED" },
+        [pscustomobject]@{ Id = "2026-01-03_000000"; TaskId = "WU_DISABLE_ADVANCED" })
+    $pick = Get-TMWindowsUpdateBackup -Backups $backups
+    return ($pick.Id -eq "2026-01-03_000000")
+}
+
+Assert-Test -Name "Safe optimization profiles never disable updates" -TestBlock {
+    $profiles = Get-Content (Join-Path $PSScriptRoot "../../data/optimization-profiles/profiles.json") -Raw | ConvertFrom-Json
+    $bad = $profiles | Where-Object { ($_ | ConvertTo-Json -Depth 8) -match "NoAutoUpdate|wuauserv|Disable.*Update" }
+    return ($null -eq $bad)
+}
+
 Write-Host "---------------------------------------------------------" -ForegroundColor DarkGray
 Write-Host " Results: $passed passed, $failed failed." -ForegroundColor $(if ($failed -eq 0) { "Green" } else { "Red" })
 Write-Host "=========================================================" -ForegroundColor Cyan

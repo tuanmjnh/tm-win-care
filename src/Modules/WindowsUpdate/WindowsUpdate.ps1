@@ -1,6 +1,7 @@
 # TM-WinCare - Windows Update Manager
-# Read-only state inspection, central-management detection and policy plans.
-# Plans only disable services/tasks or write policy values; they never delete files.
+# Read-only state inspection, central-management detection, policy plans and the
+# audited apply/verify/restore flows. Plans only disable services/tasks or write
+# policy values; they never delete files.
 
 function Get-TMWindowsUpdateState {
     $state = [PSCustomObject]@{
@@ -229,5 +230,246 @@ function Test-TMWindowsUpdatePlanApplied {
     return [PSCustomObject]@{
         Applied = ($mismatches.Count -eq 0)
         Mismatches = ($mismatches -join ", ")
+    }
+}
+
+function Get-TMWindowsUpdateBackup {
+    param (
+        [object[]]$Backups
+    )
+    if ($null -eq $Backups) { $Backups = @(Get-TMBackupList) }
+
+    $candidates = @($Backups | Where-Object { $_.TaskId -like "WU_*" } | Sort-Object -Property Id -Descending)
+    if ($candidates.Count -eq 0) { return $null }
+    return $candidates[0]
+}
+
+function Show-TMWindowsUpdateStateSummary {
+    param (
+        [object]$State
+    )
+
+    $edition = if ($State.Edition) { $State.Edition } else { "unknown" }
+    Write-Host ("  Edition / Build    : {0} (build {1})" -f $edition, $State.Build)
+    Write-Host ("  Domain joined      : {0}" -f $State.PartOfDomain)
+    Write-Host ("  WSUS server        : {0}" -f $(if ($State.WsusServer) { $State.WsusServer } else { "not configured" }))
+    Write-Host ("  MDM managed        : {0}" -f $State.MdmManaged)
+
+    $managed = Test-TMWindowsUpdateCentrallyManaged -State $State
+    if ($managed.Managed) {
+        Write-Host ("  Central management : {0}" -f $managed.Reason) -ForegroundColor Yellow
+    } else {
+        Write-Host "  Central management : not detected"
+    }
+
+    $policies = @($State.PoliciesPresent)
+    Write-Host ("  Update policies    : {0}" -f $(if ($policies.Count -gt 0) { $policies -join ", " } else { "none" }))
+    Write-Host ("  NoAutoUpdate / AUOptions : {0} / {1}" -f $State.NoAutoUpdate, $State.AUOptions)
+
+    if ($State.PauseStartTime -or $State.PauseExpiryTime) {
+        Write-Host ("  Pause start        : {0}" -f $(if ($State.PauseStartTime) { $State.PauseStartTime } else { "not set" }))
+        Write-Host ("  Pause expiry       : {0}" -f $(if ($State.PauseExpiryTime) { $State.PauseExpiryTime } else { "not set" }))
+    } else {
+        Write-Host "  Pause              : not paused"
+    }
+
+    Write-Host "  Services:" -ForegroundColor Cyan
+    if (@($State.Services).Count -eq 0) {
+        Write-Host "    (none detected)"
+    }
+    foreach ($svc in @($State.Services)) {
+        Write-Host ("    {0} - startup: {1}, status: {2}" -f $svc.Name, $svc.StartMode, $svc.Status)
+    }
+
+    Write-Host "  Scheduled tasks:" -ForegroundColor Cyan
+    if (@($State.Tasks).Count -eq 0) {
+        Write-Host "    (none detected)"
+    }
+    foreach ($task in @($State.Tasks)) {
+        Write-Host ("    {0}{1} - enabled: {2}" -f $task.Path, $task.Name, $task.Enabled)
+    }
+}
+
+function Show-TMWindowsUpdateAudit {
+    Write-SubHeader "WINDOWS UPDATE - READ-ONLY AUDIT"
+    Show-TMWindowsUpdateStateSummary -State (Get-TMWindowsUpdateState)
+    Write-Host "No changes made." -ForegroundColor Green
+}
+
+function Invoke-TMWindowsUpdatePause {
+    $state = Get-TMWindowsUpdateState
+    if ($state.PauseStartTime -or $state.PauseExpiryTime) {
+        Write-Host ("  Pause start  : {0}" -f $(if ($state.PauseStartTime) { $state.PauseStartTime } else { "not set" }))
+        Write-Host ("  Pause expiry : {0}" -f $(if ($state.PauseExpiryTime) { $state.PauseExpiryTime } else { "not set" }))
+    } else {
+        Write-Host "  Updates are not currently paused."
+    }
+    Write-InfoMessage "Opening Windows Update settings. Pause updates from that page - TM-WinCare does not write pause values."
+    Write-InfoMessage "No changes made by TM-WinCare."
+    Start-Process "ms-settings:windowsupdate"
+}
+
+function Invoke-TMWindowsUpdatePlan {
+    param (
+        [string]$Mode,
+        [string]$TaskId,
+        [string]$TaskName,
+        [string]$ImpactDescription,
+        [string]$RiskLevel
+    )
+
+    if (-not (Assert-Admin $TaskName)) { return $false }
+
+    $state = Get-TMWindowsUpdateState
+    $managed = Test-TMWindowsUpdateCentrallyManaged -State $state
+    if ($managed.Managed) {
+        Write-ErrorMessage "Windows Update is centrally managed: $($managed.Reason). Nothing was changed."
+        return $false
+    }
+
+    $plan = Get-TMWindowsUpdatePlan -Mode $Mode
+    if (-not (Confirm-Action -TaskName $TaskName -ImpactDescription $ImpactDescription -RiskLevel $RiskLevel)) {
+        Write-SkipMessage "$TaskName cancelled by user."
+        return $false
+    }
+
+    $session = New-TMBackupSession -TaskId $TaskId -Description "Backup prior to $TaskName"
+    $backupFailed = $false
+    foreach ($entry in @($plan.Registry)) {
+        if (-not (Backup-RegistryValue -Session $session -Path $entry.Path -Name $entry.Name)) { $backupFailed = $true }
+    }
+    foreach ($entry in @($plan.Services)) {
+        if (-not (Backup-ServiceState -Session $session -ServiceName $entry.Name)) { $backupFailed = $true }
+    }
+    foreach ($entry in @($plan.Tasks)) {
+        if (-not (Backup-ScheduledTaskState -Session $session -TaskPath $entry.Path -TaskName $entry.Name)) { $backupFailed = $true }
+    }
+    if ($backupFailed) {
+        Write-ErrorMessage "Backup incomplete. Nothing was applied."
+        return $false
+    }
+
+    $backupId = Save-TMBackupSession -Session $session
+    if ($null -eq $backupId) {
+        Write-ErrorMessage "Backup could not be saved. Nothing was applied."
+        return $false
+    }
+
+    foreach ($entry in @($plan.Registry)) {
+        try {
+            New-Item -Path $entry.Path -Force | Out-Null
+            Set-ItemProperty -Path $entry.Path -Name $entry.Name -Value $entry.Value -Type DWord -ErrorAction Stop
+            Write-Success "Set $($entry.Name) = $($entry.Value)"
+        } catch {
+            Write-ErrorMessage "Failed to set $($entry.Name): $($_.Exception.Message)"
+        }
+    }
+    foreach ($entry in @($plan.Services)) {
+        try {
+            Stop-Service -Name $entry.Name -Force -ErrorAction Stop
+            Set-Service -Name $entry.Name -StartupType $entry.StartMode -ErrorAction Stop
+            Write-Success "Service $($entry.Name) stopped and set to $($entry.StartMode)"
+        } catch {
+            Write-ErrorMessage "Failed to update service $($entry.Name): $($_.Exception.Message)"
+        }
+    }
+    foreach ($entry in @($plan.Tasks)) {
+        try {
+            Disable-ScheduledTask -TaskPath $entry.Path -TaskName $entry.Name -ErrorAction Stop | Out-Null
+            Write-Success "Disabled task $($entry.Path)$($entry.Name)"
+        } catch {
+            Write-ErrorMessage "Failed to disable task $($entry.Path)$($entry.Name): $($_.Exception.Message)"
+        }
+    }
+
+    $verify = Test-TMWindowsUpdatePlanApplied -Plan $plan -State (Get-TMWindowsUpdateState)
+    if ($verify.Applied) {
+        Write-Host "[+] verified: $TaskName applied and observed." -ForegroundColor Green
+        return $true
+    }
+    Write-ErrorMessage "Verification failed. Mismatches: $($verify.Mismatches)"
+    Write-InfoMessage "Roll back with [7] Restore Windows Update Defaults (backup $backupId)."
+    return $false
+}
+
+function Invoke-TMWindowsUpdateRecommended {
+    return Invoke-TMWindowsUpdatePlan -Mode "Recommended" -TaskId "WU_RECOMMENDED" `
+        -TaskName "Recommended Update Configuration" `
+        -ImpactDescription "Keep automatic security updates enabled (AUOptions=4, NoAutoUpdate=0). A rollback snapshot is created first." `
+        -RiskLevel "medium"
+}
+
+function Disable-TMWindowsAutomaticUpdates {
+    Write-WarningMessage "Disabling automatic updates stops normal security and quality patch delivery until updates are restored."
+    return Invoke-TMWindowsUpdatePlan -Mode "DisableAutomatic" -TaskId "WU_DISABLE_AUTO" `
+        -TaskName "Disable Automatic Updates (Advanced)" `
+        -ImpactDescription "Set NoAutoUpdate=1 and AUOptions=1. Automatic security updates stop until restored. A rollback snapshot is created first." `
+        -RiskLevel "high"
+}
+
+function Disable-TMWindowsUpdateAdvanced {
+    Write-WarningMessage "Disabling Windows Update stops normal security and quality patch delivery until updates are restored."
+    return Invoke-TMWindowsUpdatePlan -Mode "Advanced" -TaskId "WU_DISABLE_ADVANCED" `
+        -TaskName "Disable Windows Update (Temporary / High Risk)" `
+        -ImpactDescription "Stop and disable wuauserv, BITS and UsoSvc, and disable the four Windows Update scheduled tasks. This is temporary; restore with [7]. No files are deleted." `
+        -RiskLevel "high"
+}
+
+function Restore-TMWindowsUpdateDefaults {
+    $backup = Get-TMWindowsUpdateBackup
+    if ($null -eq $backup) {
+        Write-WarningMessage "No TM-WinCare Windows Update backup found. Nothing to restore."
+        return $false
+    }
+
+    Write-InfoMessage "Newest Windows Update backup: $($backup.Id) ($($backup.Description))"
+    if (-not (Confirm-Action -TaskName "Restore Windows Update Defaults" -ImpactDescription "Roll back the registry, service and scheduled-task state captured in backup $($backup.Id)." -RiskLevel "high")) {
+        Write-SkipMessage "Restore cancelled by user."
+        return $false
+    }
+
+    if (-not (Invoke-TMRollback -BackupId $backup.Id)) {
+        Write-ErrorMessage "Restore failed for backup $($backup.Id)."
+        return $false
+    }
+
+    Show-TMWindowsUpdateStateSummary -State (Get-TMWindowsUpdateState)
+    Write-InfoMessage "Restore returns only the values TM-WinCare changed; other settings were not touched."
+    return $true
+}
+
+function Show-TMWindowsUpdateMenu {
+    while ($true) {
+        Write-Header "WINDOWS UPDATE MANAGER"
+        Write-Host "[1] Audit Windows Update Status"
+        Write-Host "[2] Open Windows Update Settings"
+        Write-Host "[3] Pause Updates / Manage Pause Period"
+        Write-Host "[4] Recommended Update Configuration"
+        Write-Host "[5] Disable Automatic Updates (Advanced)"
+        Write-Host "[6] Disable Windows Update (Temporary / High Risk)"
+        Write-Host "[7] Restore Windows Update Defaults"
+        Write-Host "[8] View Policies, Services & Scheduled Tasks"
+        Write-Host "[0] Back"
+        $choice = [string](Read-Host "Enter your choice (0-8)")
+
+        try {
+            switch ($choice.Trim()) {
+                "1" { Show-TMWindowsUpdateAudit }
+                "2" {
+                    Write-InfoMessage "Opening Windows Update settings. No changes made by TM-WinCare."
+                    Start-Process "ms-settings:windowsupdate"
+                }
+                "3" { Invoke-TMWindowsUpdatePause }
+                "4" { [void](Invoke-TMWindowsUpdateRecommended) }
+                "5" { [void](Disable-TMWindowsAutomaticUpdates) }
+                "6" { [void](Disable-TMWindowsUpdateAdvanced) }
+                "7" { [void](Restore-TMWindowsUpdateDefaults) }
+                "8" { Show-TMWindowsUpdateAudit }
+                "0" { return }
+                default { Write-WarningMessage "Please select between 0 and 8." }
+            }
+        } catch {
+            Write-ErrorMessage "Action failed: $($_.Exception.Message)"
+        }
     }
 }
