@@ -1,0 +1,231 @@
+const SHEET_NAME = "Danh_Sach_May";
+
+// 1. CHẠY HÀM NÀY 1 LẦN ĐỂ TẠO GOOGLE FORM, ĐƯA VÀO FOLDER & LIÊN KẾT SHEETS
+function setupFormAndTrigger() {
+  const ssUrl =
+    "https://docs.google.com/spreadsheets/d/1GsDhi-PbcJylNoSbZaXqtzF92ZCOe12LkASalCUdHQQ/edit";
+  const ss = SpreadsheetApp.openByUrl(ssUrl);
+
+  const form = FormApp.create(
+    "Nhập thông tin Bản quyền Máy tính (IT Inventory)",
+  );
+
+  form.addTextItem().setTitle("Tên máy tính (Ten_May)").setRequired(true);
+  form.addTextItem().setTitle("UUID Mainboard");
+  form.addTextItem().setTitle("Hãng & Model Mainboard");
+  form.addTextItem().setTitle("Serial Mainboard");
+  form.addTextItem().setTitle("Phiên bản Windows");
+  form
+    .addMultipleChoiceItem()
+    .setTitle("Trạng thái Windows")
+    .setChoiceValues(["Da kich hoat", "Chua kich hoat"]);
+  form.addTextItem().setTitle("5 ký tự cuối Key Windows");
+  form.addTextItem().setTitle("Phiên bản Office");
+  form
+    .addMultipleChoiceItem()
+    .setTitle("Trạng thái Office")
+    .setChoiceValues(["Da kich hoat", "Chua kich hoat"]);
+  form.addTextItem().setTitle("5 ký tự cuối Key Office");
+  form.addParagraphTextItem().setTitle("Ghi chú");
+
+  // Tự động di chuyển Google Form vào cùng thư mục với Google Sheets
+  const ssFile = DriveApp.getFileById(ss.getId());
+  const parents = ssFile.getParents();
+  if (parents.hasNext()) {
+    const targetFolder = parents.next();
+    const formFile = DriveApp.getFileById(form.getId());
+    formFile.moveTo(targetFolder);
+  }
+
+  // Lưu URL Form vào ô B15 của bảng Thong_Ke
+  const statSheet = ss.getSheetByName("Thong_Ke");
+  if (statSheet) {
+    statSheet.getRange("A15").setValue("Link điền Google Form:");
+    statSheet.getRange("B15").setValue(form.getPublishedUrl());
+    statSheet.getRange("A16").setValue("Link chỉnh sửa Form:");
+    statSheet.getRange("B16").setValue(form.getEditUrl());
+  }
+
+  // Xóa các trigger cũ (nếu có) để tránh nhân đôi dữ liệu rồi tạo Trigger mới
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach((t) => {
+    if (t.getHandlerFunction() === "onFormSubmitHandler") {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+
+  ScriptApp.newTrigger("onFormSubmitHandler")
+    .forForm(form)
+    .onFormSubmit()
+    .create();
+
+  Logger.log("HOÀN TẤT! File Form đã được đưa vào thư mục.");
+  Logger.log("Link điền Form (dán vào file .bat): " + form.getPublishedUrl());
+}
+
+// 2. HÀM ĐỒNG BỘ KHI NHẬP TỪ GOOGLE FORM VÀO CHUNG SHEET "Danh_Sach_May"
+function onFormSubmitHandler(e) {
+  const ssUrl =
+    "https://docs.google.com/spreadsheets/d/1GsDhi-PbcJylNoSbZaXqtzF92ZCOe12LkASalCUdHQQ/edit";
+  const ss = SpreadsheetApp.openByUrl(ssUrl);
+  const sheet = ss.getSheetByName(SHEET_NAME);
+
+  const responses = e.response.getItemResponses();
+  const ans = {};
+  responses.forEach((r) => (ans[r.getItem().getTitle()] = r.getResponse()));
+
+  sheet.appendRow([
+    Utilities.formatDate(
+      new Date(),
+      Session.getScriptTimeZone(),
+      "yyyy-MM-dd HH:mm:ss",
+    ),
+    ans["Tên máy tính (Ten_May)"] || "",
+    ans["UUID Mainboard"] || "N/A",
+    ans["Hãng & Model Mainboard"] || "N/A",
+    ans["Serial Mainboard"] || "N/A",
+    ans["Phiên bản Windows"] || "N/A",
+    ans["Trạng thái Windows"] || "Chua kich hoat",
+    ans["5 ký tự cuối Key Windows"] || "N/A",
+    ans["Phiên bản Office"] || "Chua cai",
+    ans["Trạng thái Office"] || "Chua kich hoat",
+    ans["5 ký tự cuối Key Office"] || "N/A",
+    "Google Form",
+    ans["Ghi chú"] || "",
+  ]);
+}
+
+// 3. HÀM NHẬN DỮ LIỆU TỪ FILE .BAT (Phương thức POST)
+function doPost(e) {
+  try {
+    const ssUrl =
+      "https://docs.google.com/spreadsheets/d/1GsDhi-PbcJylNoSbZaXqtzF92ZCOe12LkASalCUdHQQ/edit";
+    const ss = SpreadsheetApp.openByUrl(ssUrl);
+
+    // KIỂM TRA CÔNG TẮC BẬT/TẮT TẠI Ô B17 CỦA TAB "Thong_Ke"
+    const statSheet = ss.getSheetByName("Thong_Ke");
+    const switchStatus = statSheet
+      ? String(statSheet.getRange("A1").getValue()).trim().toUpperCase()
+      : "OFF";
+    if (switchStatus !== "MO" && switchStatus !== "ON") {
+      return ContentService.createTextOutput(
+        JSON.stringify({
+          status: "error",
+          message: "He thong dang TAM KHOA nhan du lieu!",
+        }),
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const sheet = ss.getSheetByName(SHEET_NAME);
+
+    const data = JSON.parse(e.postData.contents);
+
+    // Check PIN
+    if (data.Secret_PIN !== "xxxxxxxx") {
+      return ContentService.createTextOutput(
+        JSON.stringify({ status: "error", message: "Sai ma PIN bao mat!" }),
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const values = sheet.getDataRange().getValues();
+    let rowIndex = -1;
+    for (let i = 1; i < values.length; i++) {
+      if (
+        (data.UUID_Mainboard &&
+          data.UUID_Mainboard !== "N/A" &&
+          values[i][2] === data.UUID_Mainboard) ||
+        values[i][1] === data.Ten_May
+      ) {
+        rowIndex = i + 1;
+        break;
+      }
+    }
+
+    const rowData = [
+      data.Thoi_Gian_Check ||
+        Utilities.formatDate(
+          new Date(),
+          Session.getScriptTimeZone(),
+          "yyyy-MM-dd HH:mm:ss",
+        ),
+      data.Ten_May || "",
+      data.UUID_Mainboard || "",
+      data.Model_Mainboard || "",
+      data.Serial_Mainboard || "",
+      data.Phien_Ban_Win || "",
+      data.Trang_Thai_Win || "",
+      data.Key_Win_5_Cuoi || "",
+      data.Phien_Ban_Office || "",
+      data.Trang_Thai_Office || "",
+      data.Key_Office_5_Cuoi || "",
+      data.Nguon_Nhap || "Script .bat",
+      data.Ghi_Chu || "",
+    ];
+
+    if (rowIndex > 0 && data.Cap_Nhat_Trung === true) {
+      sheet.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+      return ContentService.createTextOutput(
+        JSON.stringify({ status: "updated", row: rowIndex }),
+      ).setMimeType(ContentService.MimeType.JSON);
+    } else {
+      sheet.appendRow(rowData);
+      return ContentService.createTextOutput(
+        JSON.stringify({ status: "inserted" }),
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+  } catch (err) {
+    return ContentService.createTextOutput(
+      JSON.stringify({ status: "error", message: err.toString() }),
+    ).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+// Hàm xử lý khi mở link Web App trực tiếp trên trình duyệt (GET)
+function doGet(e) {
+  return ContentService.createTextOutput(
+    JSON.stringify({
+      status: "online",
+      message:
+        "API Quan ly Ban quyen Windows & Office dang hoat dong tot! Hay gui du lieu tu file .bat (POST).",
+    }),
+  ).setMimeType(ContentService.MimeType.JSON);
+}
+
+function getFormConfigForBat() {
+  const form = FormApp.openById("15eXdwkeOJHru6jANl-rA0SlQEg_PXNCSF-fYbPL5RJI");
+  const items = form.getItems();
+  const sampleResponse = form.createResponse();
+
+  const placeholders = [
+    "__TEN_MAY__",
+    "__UUID__",
+    "__MODEL__",
+    "__SERIAL__",
+    "__WIN_VER__",
+    "Da kich hoat",
+    "__WIN_KEY__",
+    "__OFF_VER__",
+    "Da kich hoat",
+    "__OFF_KEY__",
+    "__GHI_CHU__",
+  ];
+
+  items.forEach((item, idx) => {
+    const val = placeholders[idx] || "";
+    if (item.getType() === FormApp.ItemType.TEXT) {
+      sampleResponse.withItemResponse(item.asTextItem().createResponse(val));
+    } else if (item.getType() === FormApp.ItemType.PARAGRAPH_TEXT) {
+      sampleResponse.withItemResponse(
+        item.asParagraphTextItem().createResponse(val),
+      );
+    } else if (item.getType() === FormApp.ItemType.MULTIPLE_CHOICE) {
+      sampleResponse.withItemResponse(
+        item.asMultipleChoiceItem().createResponse(val),
+      );
+    }
+  });
+
+  Logger.log("=== COPY 2 DONG DUOI DAY DAN VAO FILE .BAT ===");
+  Logger.log('$GOOGLE_FORM_URL = "' + form.getPublishedUrl() + '"');
+  Logger.log('$PREFILL_TEMPLATE = "' + sampleResponse.toPrefilledUrl() + '"');
+}
