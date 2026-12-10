@@ -155,7 +155,9 @@ Write-Host " [OK] Đã tạo thành công: $aioCmdPath" -ForegroundColor Green
 Write-Host "-> Đang tạo công cụ chạy nhanh Check-License..." -ForegroundColor Yellow
 $checkLicSrc = Get-Content (Join-Path $rootDir "src/Modules/PostInstall/CheckLicense.ps1") -Raw -Encoding UTF8
 $actSrc = Get-Content (Join-Path $rootDir "src/Modules/PostInstall/Activation.ps1") -Raw -Encoding UTF8
-$checkLicPs1Content = "# TM-WinCare - License and IT Inventory Tool`r`n" + $actSrc + "`r`n" + $checkLicSrc + "`r`nInvoke-LicenseInventoryCheck`r`n"
+$licModelSrc = Get-Content (Join-Path $rootDir "src/Modules/Licensing/LicenseModel.ps1") -Raw -Encoding UTF8
+# shortcut: standalone bundle assumes the three fragments stay dot-source-free, re-add the strip loop from line 90 if one gains a dot-source
+$checkLicPs1Content = "# TM-WinCare - License and IT Inventory Tool`r`n" + $licModelSrc + "`r`n" + $actSrc + "`r`n" + $checkLicSrc + "`r`nInvoke-LicenseInventoryCheck`r`n"
 $checkLicPs1Path = Join-Path $distDir "Check-License.ps1"
 [System.IO.File]::WriteAllText($checkLicPs1Path, $checkLicPs1Content, $utf8NoBom)
 
