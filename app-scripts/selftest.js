@@ -310,7 +310,7 @@ function makePayload(overrides) {
         Manufacturer: "Dell Inc.",
         Model: "OptiPlex 7090",
         SystemUuid: "uuid-1",
-        BaseboardManufacturer: "Dell Inc.",
+        BaseboardManufacturer: "Foxconn",
         BaseboardModel: "0ABC12",
         BaseboardSerial: "BS-1",
         ProductName: "Windows 11 Pro",
@@ -412,21 +412,102 @@ function test(name, fn) {
   tests.push({ name, fn });
 }
 
+// Task 9 brief, lines 15-18. Literals on purpose: comparing against the script's
+// own SCHEMA_V2 would pass a coordinated rename.
+const EXPECTED_HEADERS = {
+  Devices: [
+    "Device_ID",
+    "First_Seen_At",
+    "Last_Seen_At",
+    "Computer_Name",
+    "Domain",
+    "Manufacturer",
+    "Computer_Model",
+    "System_UUID",
+    "Baseboard_Manufacturer",
+    "Baseboard_Model",
+    "Baseboard_Serial",
+    "Windows_Product_Name",
+    "Windows_Version",
+    "Windows_Build",
+    "Windows_Architecture",
+    "Windows_License_Status",
+    "Windows_License_Channel",
+    "Windows_Partial_Key",
+    "Office_Installed",
+    "Office_Product_Summary",
+    "Office_License_Summary",
+    "Inventory_Source",
+    "Last_Scan_ID",
+    "Notes",
+    "Schema_Version",
+  ],
+  ScanHistory: [
+    "Scan_ID",
+    "Device_ID",
+    "Scanned_At",
+    "Computer_Name",
+    "Windows_License_Status",
+    "Windows_Partial_Key",
+    "Office_License_Count",
+    "Office_License_Summary",
+    "Hardware_Summary",
+    "Sync_Status",
+    "Client_Version",
+    "Schema_Version",
+  ],
+  Licenses: [
+    "License_Record_ID",
+    "Scan_ID",
+    "Device_ID",
+    "Platform",
+    "Product_Name",
+    "Product_ID",
+    "SKU_ID",
+    "License_Name",
+    "License_Description",
+    "License_Status",
+    "Error_Code",
+    "Partial_Product_Key",
+    "Full_Key_Available",
+    "Full_Key_Source",
+    "Full_Key_Match_Status",
+    "Key_Export_Consent",
+    "Detected_At",
+  ],
+  SyncEvents: [
+    "Request_ID",
+    "Device_ID",
+    "Received_At",
+    "Decision",
+    "Row_Ref",
+    "Error_Code",
+    "Schema_Version",
+  ],
+};
+
 test("setupSchemaV2 creates exact headers and is idempotent", () => {
   const env = makeEnv();
-  const expected = env.api.SCHEMA_V2;
   const names = ["Devices", "ScanHistory", "Licenses", "SyncEvents"];
   names.forEach((name) => {
     const sheet = env.ss.getSheetByName(name);
     assert.ok(sheet, name + " tab must exist");
-    assert.deepStrictEqual(sheet.header(), expected[name], name + " headers must match the brief");
+    assert.deepStrictEqual(
+      sheet.header(),
+      EXPECTED_HEADERS[name],
+      name + " headers must match the brief",
+    );
   });
 
   env.api.setupSchemaV2();
   names.forEach((name) => {
     const sheet = env.ss.getSheetByName(name);
     assert.strictEqual(sheet.getLastRow(), 1, name + " must still have exactly one header row");
-    assert.deepStrictEqual(sheet.header(), expected[name], name + " headers must not be duplicated");
+    assert.deepStrictEqual(
+      sheet.header(),
+      EXPECTED_HEADERS[name],
+      name + " headers must not be duplicated",
+    );
   });
 });
 
@@ -443,24 +524,46 @@ test("first scan inserts device, history, licenses and a sync event", () => {
   const devices = env.ss.getSheetByName("Devices");
   assert.strictEqual(devices.dataRows().length, 1);
   assert.strictEqual(response.deviceRow, 2);
-  const deviceRow = 2;
-  assert.strictEqual(devices.cell(deviceRow, "Device_ID"), "dev-1");
-  assert.strictEqual(devices.cell(deviceRow, "First_Seen_At"), "2026-12-10T09:31:00.0000000+07:00");
-  assert.strictEqual(devices.cell(deviceRow, "Last_Seen_At"), "2026-12-10T09:31:00.0000000+07:00");
-  assert.strictEqual(devices.cell(deviceRow, "Notes"), "");
-  assert.strictEqual(devices.cell(deviceRow, "Windows_Partial_Key"), "ABCDE");
-  assert.strictEqual(devices.cell(deviceRow, "Windows_License_Status"), "Licensed");
-  assert.strictEqual(devices.cell(deviceRow, "Office_Installed"), "Yes");
-  assert.strictEqual(devices.cell(deviceRow, "Office_Product_Summary"), "Office Pro Plus 2021, Visio Pro 2021");
-  assert.strictEqual(devices.cell(deviceRow, "Inventory_Source"), "TM-WinCare");
-  assert.strictEqual(devices.cell(deviceRow, "Last_Scan_ID"), "scan-1");
-  assert.strictEqual(devices.cell(deviceRow, "Schema_Version"), 2);
+  const scannedAt = "2026-12-10T09:31:00.0000000+07:00";
+  // Whole row in column order. Every hardware value is distinct, so swapping any
+  // two mapped fields (e.g. Manufacturer <-> Computer_Model) fails here.
+  assert.deepStrictEqual(
+    devices.dataRows()[0],
+    [
+      "dev-1", // Device_ID
+      scannedAt, // First_Seen_At
+      scannedAt, // Last_Seen_At
+      "PC-A", // Computer_Name
+      "CORP", // Domain
+      "Dell Inc.", // Manufacturer
+      "OptiPlex 7090", // Computer_Model
+      "uuid-1", // System_UUID
+      "Foxconn", // Baseboard_Manufacturer
+      "0ABC12", // Baseboard_Model
+      "BS-1", // Baseboard_Serial
+      "Windows 11 Pro", // Windows_Product_Name
+      "10.0.22631", // Windows_Version
+      "22631", // Windows_Build
+      "64-bit", // Windows_Architecture
+      "Licensed", // Windows_License_Status
+      "Retail", // Windows_License_Channel
+      "ABCDE", // Windows_Partial_Key
+      "Yes", // Office_Installed
+      "Office Pro Plus 2021, Visio Pro 2021", // Office_Product_Summary
+      "Office 16", // Office_License_Summary
+      "TM-WinCare", // Inventory_Source
+      "scan-1", // Last_Scan_ID
+      "", // Notes
+      2, // Schema_Version
+    ],
+    "Devices row must match the mapping in the brief, column by column",
+  );
 
   const history = env.ss.getSheetByName("ScanHistory");
   assert.strictEqual(history.dataRows().length, 1);
   assert.strictEqual(response.historyRow, 2);
   assert.strictEqual(history.cell(2, "Sync_Status"), "applied");
-  assert.strictEqual(history.cell(2, "Hardware_Summary"), "Dell Inc. OptiPlex 7090 | Board: Dell Inc. 0ABC12 | Serial: BS-1");
+  assert.strictEqual(history.cell(2, "Hardware_Summary"), "Dell Inc. OptiPlex 7090 | Board: Foxconn 0ABC12 | Serial: BS-1");
   assert.strictEqual(history.cell(2, "Office_License_Count"), 2);
 
   const licenses = env.ss.getSheetByName("Licenses");
@@ -468,8 +571,18 @@ test("first scan inserts device, history, licenses and a sync event", () => {
   assert.strictEqual(response.licenseRowsWritten, 3);
   assert.strictEqual(licenses.cell(2, "Platform"), "Windows");
   assert.strictEqual(licenses.cell(2, "License_Record_ID"), "scan-1:windows:1");
+  // Distinct sources per row: a License_Status read from MatchConfidence would be "Exact".
+  assert.strictEqual(licenses.cell(2, "Product_Name"), "Win 11 Pro");
+  assert.strictEqual(licenses.cell(2, "License_Name"), "Windows 11 Pro");
+  assert.strictEqual(licenses.cell(2, "License_Status"), 1);
   assert.strictEqual(licenses.cell(3, "Platform"), "Office");
   assert.strictEqual(licenses.cell(3, "License_Record_ID"), "scan-1:office:1");
+  assert.strictEqual(licenses.cell(3, "Product_ID"), "pid-1");
+  assert.strictEqual(licenses.cell(3, "SKU_ID"), "sku-1");
+  assert.strictEqual(licenses.cell(3, "License_Name"), "Office 16");
+  // `---LICENSED---` starts with "-", so sanitizeCell_ prefixes the quote by design.
+  assert.strictEqual(licenses.cell(3, "License_Status"), "'---LICENSED---");
+  assert.strictEqual(licenses.cell(3, "Error_Code"), "0");
   assert.strictEqual(licenses.cell(3, "Full_Key_Available"), true);
   assert.strictEqual(licenses.cell(4, "Full_Key_Available"), false, "empty candidate means no full key");
   assert.strictEqual(licenses.cell(4, "Full_Key_Match_Status"), "NoMatch");
@@ -480,6 +593,12 @@ test("first scan inserts device, history, licenses and a sync event", () => {
   assert.strictEqual(events.cell(2, "Decision"), "inserted");
   assert.strictEqual(events.cell(2, "Row_Ref"), 2);
   assert.strictEqual(events.cell(2, "Error_Code"), "");
+
+  // The success path must acquire and release exactly once.
+  assert.strictEqual(env.state.lockWaits.length, 1);
+  assert.strictEqual(env.state.lockWaits[0], 30000);
+  assert.strictEqual(env.state.lockReleases, 1);
+  assert.strictEqual(env.state.lockHeld, false);
 });
 
 test("second scan updates the same row and preserves First_Seen_At and Notes", () => {
@@ -557,6 +676,65 @@ test("wrong PIN or missing TM_PIN is refused with nothing written", () => {
   assert.strictEqual(env.state.lockWaits.length, 0, "PIN is checked before the lock");
 });
 
+test("blank TM_PIN (empty string) is refused with nothing written", () => {
+  const env = makeEnv();
+  env.state.properties.TM_PIN = "";
+  const response = post(env.api, makePayload({ secretPin: "" }));
+  assert.strictEqual(response.status, "error");
+  assert.ok(/TM_PIN|README/i.test(response.message), "message should point at setup docs");
+
+  ["Devices", "ScanHistory", "Licenses", "SyncEvents"].forEach((name) => {
+    assert.strictEqual(countRows(env.ss, name), 0, name + " must stay empty");
+  });
+  assert.strictEqual(env.state.lockWaits.length, 0, "PIN is checked before the lock");
+});
+
+test("a form submission appends one unresolved ScanHistory row under the lock", () => {
+  const env = makeEnv();
+  const answers = {
+    "Tên máy tính (Ten_May)": "PC-FORM",
+    "UUID Mainboard": "uuid-form",
+    "Hãng & Model Mainboard": "ASUS PRIME",
+    "Serial Mainboard": "serial-form",
+    "Phiên bản Windows": "Windows 11",
+    "Trạng thái Windows": "Da kich hoat",
+    "5 ký tự cuối Key Windows": "ZZZZZ",
+    "Phiên bản Office": "Office 2021",
+    "Trạng thái Office": "Da kich hoat",
+    "5 ký tự cuối Key Office": "YYYYY",
+    "Ghi chú": "form note",
+  };
+  const event = {
+    response: {
+      getItemResponses() {
+        return Object.keys(answers).map((title) => ({
+          getItem: () => ({ getTitle: () => title }),
+          getResponse: () => answers[title],
+        }));
+      },
+    },
+  };
+
+  env.api.onFormSubmitHandler(event);
+
+  assert.strictEqual(countRows(env.ss, "Devices"), 0, "form path must not touch Devices");
+  const history = env.ss.getSheetByName("ScanHistory");
+  assert.strictEqual(history.dataRows().length, 1);
+  assert.strictEqual(history.cell(2, "Device_ID"), "UNRESOLVED:FORM");
+  assert.strictEqual(history.cell(2, "Sync_Status"), "unresolved");
+  assert.strictEqual(history.cell(2, "Schema_Version"), 2);
+  assert.strictEqual(history.cell(2, "Scan_ID").length, 36, "generated UUID");
+  assert.strictEqual(history.cell(2, "Computer_Name"), "PC-FORM");
+  assert.strictEqual(history.cell(2, "Windows_Partial_Key"), "ZZZZZ");
+  assert.strictEqual(history.cell(2, "Office_License_Count"), 1);
+  assert.strictEqual(history.cell(2, "Office_License_Summary"), "Office 2021, Da kich hoat");
+
+  assert.strictEqual(env.state.lockWaits.length, 1);
+  assert.strictEqual(env.state.lockWaits[0], 30000);
+  assert.strictEqual(env.state.lockReleases, 1);
+  assert.strictEqual(env.state.lockHeld, false);
+});
+
 test("sanitizeCell_ neutralises formulas and leaves numbers alone", () => {
   const env = makeEnv();
   const sanitized = env.api.sanitizeCell_("=cmd|calc");
@@ -584,6 +762,11 @@ test("a deleted header returns an error naming it instead of throwing", () => {
   assert.strictEqual(countRows(env.ss, "Devices"), 0, "no partial device write");
   assert.strictEqual(countRows(env.ss, "ScanHistory"), 0, "no partial history write");
   assert.strictEqual(countRows(env.ss, "Licenses"), 0, "no partial license write");
+
+  // A writer-side error must still release the lock exactly once.
+  assert.strictEqual(env.state.lockWaits.length, 1);
+  assert.strictEqual(env.state.lockReleases, 1);
+  assert.strictEqual(env.state.lockHeld, false);
 });
 
 test("legacy schemaVersion and missing fields are rejected", () => {

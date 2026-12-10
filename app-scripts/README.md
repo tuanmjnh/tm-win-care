@@ -28,6 +28,14 @@ Keep `Danh_Sach_May` as a read-only rollback copy. `setupFormAndTrigger` and
 in `ScanHistory` as `Device_ID = UNRESOLVED:FORM`, `Sync_Status = unresolved`,
 and never touch `Devices`.
 
+## Operator notes
+
+- `Devices` is machine-owned: apart from `Notes`, values in columns to the right
+  of `Schema_Version` that an operator adds by hand are overwritten by the next
+  scan's row rewrite. Keep operator notes in `Notes`.
+- A form submission that cannot get the script lock within 30 s is dropped (the
+  Google Form keeps the response, so it is recoverable by re-entry).
+
 ## Response statuses
 
 | status | meaning |
