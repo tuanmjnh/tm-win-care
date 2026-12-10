@@ -159,7 +159,7 @@ function Get-TMWindowsUpdatePlan {
 
     switch ($Mode) {
         "Recommended" {
-            # Keep automatic security updates ON: prompt for download and install.
+            # Keep automatic security updates ON: auto-download and scheduled install.
             $registry = @(
                 [PSCustomObject]@{ Path = $auPath; Name = "AUOptions"; Value = 4 },
                 [PSCustomObject]@{ Path = $auPath; Name = "NoAutoUpdate"; Value = 0 }
@@ -172,10 +172,6 @@ function Get-TMWindowsUpdatePlan {
             )
         }
         "Advanced" {
-            $registry = @(
-                [PSCustomObject]@{ Path = $auPath; Name = "NoAutoUpdate"; Value = 1 },
-                [PSCustomObject]@{ Path = $auPath; Name = "AUOptions"; Value = 1 }
-            )
             $services = @(
                 [PSCustomObject]@{ Name = "wuauserv"; StartMode = "Disabled" },
                 [PSCustomObject]@{ Name = "BITS"; StartMode = "Disabled" },

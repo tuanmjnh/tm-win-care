@@ -111,7 +111,11 @@ function Backup-ScheduledTaskState {
         }
         return $true
     } catch {
-        # Missing task is not an error: nothing was changed, nothing to restore.
+        $stillExists = $null
+        try { $stillExists = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue } catch {}
+        if ($stillExists) {
+            Write-ErrorMessage "Unable to backup task state for $TaskPath$TaskName : $($_.Exception.Message)"
+        }
         return $false
     }
 }

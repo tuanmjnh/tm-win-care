@@ -88,9 +88,9 @@ function Invoke-TMRollback {
                 Write-InfoMessage "Restoring Scheduled Task: $($task.path)$($task.name) -> Enabled=$($task.enabled)"
                 try {
                     if ($task.enabled) {
-                        Enable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction SilentlyContinue | Out-Null
+                        Enable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction Stop | Out-Null
                     } else {
-                        Disable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction SilentlyContinue | Out-Null
+                        Disable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction Stop | Out-Null
                     }
                     Write-Success "Restored scheduled task: $($task.name)"
                 } catch {

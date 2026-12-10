@@ -50,7 +50,17 @@ Assert-Test -Name "Disable automatic mode is policy-only" -TestBlock {
 Assert-Test -Name "Advanced mode disables only the three update services and named tasks" -TestBlock {
     $p = Get-TMWindowsUpdatePlan -Mode Advanced
     $names = ($p.Services | ForEach-Object Name | Sort-Object) -join ","
-    return ($names -eq "BITS,UsoSvc,wuauserv" -and $p.Tasks.Count -eq 4)
+    $allDisabled = ($p.Services | Where-Object { $_.StartMode -ne "Disabled" }).Count -eq 0
+    $expectedTasks = @(
+        "\Microsoft\Windows\WindowsUpdate\Scheduled Start",
+        "\Microsoft\Windows\UpdateOrchestrator\Schedule Scan",
+        "\Microsoft\Windows\UpdateOrchestrator\Schedule Scan Static Task",
+        "\Microsoft\Windows\UpdateOrchestrator\USO_UxBroker"
+    )
+    $taskIds = ($p.Tasks | ForEach-Object { "$($_.Path)$($_.Name)" } | Sort-Object) -join ","
+    $expectedIds = ($expectedTasks | Sort-Object) -join ","
+    return ($names -eq "BITS,UsoSvc,wuauserv" -and $allDisabled -and $p.Registry.Count -eq 0 -and
+            $p.Tasks.Count -eq 4 -and $taskIds -eq $expectedIds)
 }
 
 Assert-Test -Name "Domain, WSUS, MDM and foreign policy are centrally managed" -TestBlock {
