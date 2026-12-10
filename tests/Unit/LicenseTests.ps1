@@ -119,6 +119,46 @@ Assert-Test -Name "Fixture records with a shared suffix never auto-pick a full k
             @($resolved | Where-Object { $null -eq $_.FullKey }).Count -eq 2)
 }
 
+$dummy = Get-Content (Join-Path $PSScriptRoot "../Fixtures/dummy-inventory.json") -Raw | ConvertFrom-Json
+
+Assert-Test -Name "Windows candidates keep separate provenance and no false Active label" -TestBlock {
+    $lic = @([pscustomobject]@{ ProductName = "Windows 11 Pro"; Description = "Retail"; LicenseStatus = 1; PartialProductKey = "GGGGG" })
+    $c = @(New-TMWindowsKeyCandidates -InstalledKey "BBBBB-CCCCC-DDDDD-FFFFF-GGGGG" -BackupKey "HHHHH-JJJJJ-KKKKK-MMMMM-NNNNN" -OemKey "PPPPP-QQQQQ-RRRRR-TTTTT-VVVVV" -Licenses $lic)
+    return ($c.Count -eq 3 -and
+            ($c | Where-Object KeySource -eq "InstalledRegistry").IsCurrentInstalledKey -eq $true -and
+            ($c | Where-Object KeySource -eq "BackupProductKeyDefault").IsCurrentInstalledKey -eq $false -and
+            ($c | Where-Object KeySource -eq "FirmwareOA3").IsCurrentInstalledKey -eq $false)
+}
+
+Assert-Test -Name "Sync payload is schema v2 and omits full keys by default" -TestBlock {
+    $snap = $dummy | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $p = New-TMSyncPayload -Snapshot $snap -RequestId "req-1"
+    $json = $p | ConvertTo-Json -Depth 8 -Compress
+    return ($p.schemaVersion -eq 2 -and
+            $p.requestId -eq "req-1" -and
+            $p.options.includeFullKeys -eq $false -and
+            $p.device.deviceId -eq $snap.DeviceIdentity.DeviceId -and
+            $json -notmatch "BBBBB-CCCCC")
+}
+
+Assert-Test -Name "Default export never contains a full key" -TestBlock {
+    $snap = $dummy | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $path = Join-Path ([System.IO.Path]::GetTempPath()) ("tm-export-" + [guid]::NewGuid() + ".json")
+    Export-TMInventorySnapshot -Snapshot $snap -Format JSON -Path $path | Out-Null
+    $text = Get-Content $path -Raw
+    Remove-Item $path -Force -ErrorAction SilentlyContinue
+    return ($text -notmatch "BBBBB-CCCCC")
+}
+
+Assert-Test -Name "Opt-in export contains the full key" -TestBlock {
+    $snap = $dummy | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $path = Join-Path ([System.IO.Path]::GetTempPath()) ("tm-export-" + [guid]::NewGuid() + ".json")
+    Export-TMInventorySnapshot -Snapshot $snap -Format JSON -Path $path -IncludeFullKeys | Out-Null
+    $text = Get-Content $path -Raw
+    Remove-Item $path -Force -ErrorAction SilentlyContinue
+    return ($text -match "BBBBB-CCCCC")
+}
+
 Write-Host "=========================================================" -ForegroundColor Cyan
 Write-Host " Results: $passed passed, $failed failed." -ForegroundColor $(if ($failed -eq 0) { "Green" } else { "Red" })
 Write-Host "=========================================================" -ForegroundColor Cyan

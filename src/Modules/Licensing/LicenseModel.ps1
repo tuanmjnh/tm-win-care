@@ -312,3 +312,450 @@ function Get-TMOfficeLicenseRecords {
 
     return ,$records
 }
+
+function Get-TMCimSafe {
+    param (
+        [string]$ClassName,
+        [string]$Filter
+    )
+    # CIM access must never abort an inventory scan: a missing class or provider degrades to an empty set.
+    try {
+        if ($Filter) {
+            return @(Get-CimInstance -ClassName $ClassName -Filter $Filter -ErrorAction Stop)
+        }
+        return @(Get-CimInstance -ClassName $ClassName -ErrorAction Stop)
+    } catch {
+        return @()
+    }
+}
+
+function Copy-TMDeepObject {
+    param (
+        [object]$InputObject
+    )
+    # JSON round-trip is the only dependency-free deep copy available in PowerShell 5.1.
+    if ($null -eq $InputObject) { return $null }
+    return ($InputObject | ConvertTo-Json -Depth 12 | ConvertFrom-Json)
+}
+
+function New-TMWindowsKeyCandidates {
+    param (
+        [string]$InstalledKey,
+        [string]$BackupKey,
+        [string]$OemKey,
+        [object[]]$Licenses
+    )
+
+    $sources = @(
+        [PSCustomObject]@{ KeySource = 'InstalledRegistry'; Key = $InstalledKey },
+        [PSCustomObject]@{ KeySource = 'BackupProductKeyDefault'; Key = $BackupKey },
+        [PSCustomObject]@{ KeySource = 'FirmwareOA3'; Key = $OemKey }
+    )
+
+    $licenseList = @($Licenses | Where-Object { $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.PartialProductKey) })
+    $candidates = @()
+
+    foreach ($source in $sources) {
+        $key = if ($null -eq $source.Key) { '' } else { $source.Key.Trim() }
+        # A candidate exists only when its source actually produced a value.
+        if ([string]::IsNullOrWhiteSpace($key)) { continue }
+
+        $suffix = if ($key.Length -ge 5) { $key.Substring($key.Length - 5).ToUpperInvariant() } else { $key.ToUpperInvariant() }
+        $keyMatches = @($licenseList | Where-Object {
+            ([string]$_.PartialProductKey).Trim().ToUpperInvariant() -eq $suffix
+        })
+
+        $confidence = if ($licenseList.Count -eq 0) {
+            'Unknown'
+        } elseif ($keyMatches.Count -eq 1) {
+            'Exact'
+        } elseif ($keyMatches.Count -gt 1) {
+            'Ambiguous'
+        } else {
+            'NoMatch'
+        }
+
+        $license = if ($keyMatches.Count -ge 1) { $keyMatches[0] } else { $null }
+        $productName = ''
+        if ($license) {
+            $productName = if ($license.ProductName) { [string]$license.ProductName } elseif ($license.Name) { [string]$license.Name } else { '' }
+        }
+
+        $candidates += [PSCustomObject][ordered]@{
+            KeySource             = $source.KeySource
+            ProductName           = $productName
+            Description           = if ($license -and $license.Description) { [string]$license.Description } else { '' }
+            LicenseStatus         = if ($license -and $null -ne $license.LicenseStatus) { $license.LicenseStatus } else { '' }
+            PartialProductKey     = $suffix
+            FullKeyAvailable      = $true
+            FullKey               = $key
+            IsCurrentInstalledKey = ($confidence -eq 'Exact')
+            MatchConfidence       = $confidence
+            DetectionNotes        = 'Firmware (OA3) keys survive slmgr /upk; a registry key is not proof of the active license. Match is by the last five characters only.'
+        }
+    }
+
+    return $candidates
+}
+
+function Get-TMInventorySnapshot {
+    param (
+        [string]$StatePath
+    )
+
+    $computerSystem = @(Get-TMCimSafe -ClassName 'Win32_ComputerSystem')
+    $product        = @(Get-TMCimSafe -ClassName 'Win32_ComputerSystemProduct')
+    $baseBoard      = @(Get-TMCimSafe -ClassName 'Win32_BaseBoard')
+    $operatingSys   = @(Get-TMCimSafe -ClassName 'Win32_OperatingSystem')
+    $licensingSvc   = @(Get-TMCimSafe -ClassName 'SoftwareLicensingService')
+    $licProducts    = @(Get-TMCimSafe -ClassName 'SoftwareLicensingProduct' -Filter 'PartialProductKey IS NOT NULL')
+
+    $computerSystem = if ($computerSystem.Count -gt 0) { $computerSystem[0] } else { $null }
+    $product        = if ($product.Count -gt 0) { $product[0] } else { $null }
+    $baseBoard      = if ($baseBoard.Count -gt 0) { $baseBoard[0] } else { $null }
+    $operatingSys   = if ($operatingSys.Count -gt 0) { $operatingSys[0] } else { $null }
+    $licensingSvc   = if ($licensingSvc.Count -gt 0) { $licensingSvc[0] } else { $null }
+
+    $computerName = if ($env:COMPUTERNAME) { [string]$env:COMPUTERNAME } else { '' }
+    $domain = if ($computerSystem -and $computerSystem.Domain) { [string]$computerSystem.Domain } else { '' }
+    $systemUuid = if ($product -and $product.UUID) { [string]$product.UUID } else { '' }
+    $baseboardManufacturer = if ($baseBoard -and $baseBoard.Manufacturer) { [string]$baseBoard.Manufacturer } else { '' }
+    $baseboardModel = if ($baseBoard -and $baseBoard.Product) { [string]$baseBoard.Product } else { '' }
+    $baseboardSerial = if ($baseBoard -and $baseBoard.SerialNumber) { [string]$baseBoard.SerialNumber } else { '' }
+    $manufacturer = if ($computerSystem -and $computerSystem.Manufacturer) { [string]$computerSystem.Manufacturer } else { $baseboardManufacturer }
+    $model = if ($computerSystem -and $computerSystem.Model) { [string]$computerSystem.Model } else { $baseboardModel }
+
+    $caption = if ($operatingSys -and $operatingSys.Caption) { ([string]$operatingSys.Caption) -replace '^Microsoft\s+', '' } else { '' }
+    $osVersion = if ($operatingSys -and $operatingSys.Version) { [string]$operatingSys.Version } else { '' }
+    $osBuild = if ($operatingSys -and $operatingSys.BuildNumber) { [string]$operatingSys.BuildNumber } else { '' }
+    $osArchitecture = if ($operatingSys -and $operatingSys.OSArchitecture) { [string]$operatingSys.OSArchitecture } else { '' }
+
+    $installedKey = ''
+    $registryProductName = ''
+    try {
+        $currentVersion = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop
+        if ($currentVersion.ProductName) { $registryProductName = [string]$currentVersion.ProductName }
+        if ($currentVersion.DigitalProductId) {
+            $decoded = ConvertFrom-DigitalProductId -DigitalProductId $currentVersion.DigitalProductId
+            if ($decoded) { $installedKey = [string]$decoded }
+        }
+    } catch {
+        $installedKey = ''
+    }
+
+    $backupKey = ''
+    try {
+        $protection = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform' -Name 'BackupProductKeyDefault' -ErrorAction Stop
+        if ($protection.BackupProductKeyDefault) { $backupKey = [string]$protection.BackupProductKeyDefault }
+    } catch {
+        $backupKey = ''
+    }
+
+    $oemKey = if ($licensingSvc -and $licensingSvc.OA3xOriginalProductKey) { [string]$licensingSvc.OA3xOriginalProductKey } else { '' }
+
+    # Same filter and Application ID as the legacy CheckLicense.ps1 gathering.
+    $windowsLicenses = @($licProducts |
+        Where-Object { $_.ApplicationID -eq '55c92734-d682-4d71-983e-d6ec3f16059f' } |
+        Sort-Object LicenseStatus -Descending)
+    $activeLicense = if ($windowsLicenses.Count -gt 0) { $windowsLicenses[0] } else { $null }
+
+    $licenseStatus = if ($activeLicense -and $null -ne $activeLicense.LicenseStatus) { [int]$activeLicense.LicenseStatus } else { 0 }
+    $licenseStatusText = if ($activeLicense) {
+        if ($activeLicense.LicenseStatus -eq 1) { 'Activated' } else { 'Unactivated' }
+    } else {
+        'Unknown'
+    }
+    $partialProductKey = if ($activeLicense -and $activeLicense.PartialProductKey) { [string]$activeLicense.PartialProductKey } else { '' }
+    $licenseName = if ($activeLicense -and $activeLicense.Name) { [string]$activeLicense.Name } else { '' }
+    $licenseDescription = if ($activeLicense -and $activeLicense.Description) { [string]$activeLicense.Description } else { '' }
+    # The service object often reports an empty channel; the licensed product carries the real value.
+    $licenseChannel = if ($activeLicense -and $activeLicense.ProductKeyChannel) {
+        [string]$activeLicense.ProductKeyChannel
+    } elseif ($licensingSvc -and $licensingSvc.ProductKeyChannel) {
+        [string]$licensingSvc.ProductKeyChannel
+    } else {
+        ''
+    }
+    $windowsProductName = if ($registryProductName) { $registryProductName } else { $caption }
+
+    $identity = $null
+    try {
+        $identity = Get-TMDeviceIdentity -SystemUuid $systemUuid -BaseboardSerial $baseboardSerial -Manufacturer $baseboardManufacturer -Model $baseboardModel -StatePath $StatePath
+    } catch {
+        $identity = $null
+    }
+    if ($null -eq $identity) {
+        $identity = [PSCustomObject]@{ DeviceId = ''; Source = '' }
+    }
+
+    $windowsKeys = @(New-TMWindowsKeyCandidates -InstalledKey $installedKey -BackupKey $backupKey -OemKey $oemKey -Licenses $windowsLicenses)
+
+    $osppPath = ''
+    try {
+        $officeRoots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ }
+        foreach ($root in $officeRoots) {
+            foreach ($pattern in @('Microsoft Office\root\Office*\ospp.vbs', 'Microsoft Office\Office*\ospp.vbs')) {
+                $hit = Get-ChildItem -Path (Join-Path $root $pattern) -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($hit) { $osppPath = $hit.FullName; break }
+            }
+            if ($osppPath) { break }
+        }
+    } catch {
+        $osppPath = ''
+    }
+
+    $officeLicenses = @()
+    if ($osppPath) {
+        try {
+            $officeLicenses = Get-TMOfficeLicenseRecords -OsppPath $osppPath
+        } catch {
+            $officeLicenses = @()
+        }
+    }
+
+    $hardware = [PSCustomObject][ordered]@{
+        ComputerName          = $computerName
+        Domain                = $domain
+        Manufacturer          = $manufacturer
+        Model                 = $model
+        SystemUuid            = $systemUuid
+        BaseboardManufacturer = $baseboardManufacturer
+        BaseboardModel        = $baseboardModel
+        BaseboardSerial       = $baseboardSerial
+    }
+
+    $os = [PSCustomObject][ordered]@{
+        Caption      = $caption
+        Version      = $osVersion
+        Build        = $osBuild
+        Architecture = $osArchitecture
+    }
+
+    # Flat device+license block: New-TMSyncPayload ships Windows as-is, and the sheet maps these names.
+    $windows = [PSCustomObject][ordered]@{
+        ComputerName          = $computerName
+        Domain                = $domain
+        Manufacturer          = $manufacturer
+        Model                 = $model
+        SystemUuid            = $systemUuid
+        BaseboardManufacturer = $baseboardManufacturer
+        BaseboardModel        = $baseboardModel
+        BaseboardSerial       = $baseboardSerial
+        ProductName           = $windowsProductName
+        Version               = $osVersion
+        Build                 = $osBuild
+        Architecture          = $osArchitecture
+        LicenseStatus         = $licenseStatus
+        LicenseStatusText     = $licenseStatusText
+        LicenseChannel        = $licenseChannel
+        LicenseName           = $licenseName
+        LicenseDescription    = $licenseDescription
+        PartialProductKey     = $partialProductKey
+        Keys                  = $windowsKeys
+    }
+
+    return [PSCustomObject][ordered]@{
+        ScanId         = [guid]::NewGuid().ToString()
+        ScannedAt      = (Get-Date).ToString('o')
+        DeviceIdentity = $identity
+        Hardware       = $hardware
+        Os             = $os
+        Windows        = $windows
+        WindowsKeys    = $windowsKeys
+        OfficeLicenses = $officeLicenses
+    }
+}
+
+function Protect-TMInventoryCopy {
+    param (
+        [object]$Snapshot,
+        [bool]$IncludeFullKeys
+    )
+    $copy = Copy-TMDeepObject -InputObject $Snapshot
+    if ($null -eq $copy -or $IncludeFullKeys) { return $copy }
+
+    foreach ($collection in @($copy.WindowsKeys, $copy.Windows.Keys)) {
+        foreach ($item in @($collection)) {
+            if ($null -ne $item -and $item.PSObject.Properties['FullKey']) {
+                $item.FullKey = Mask-ProductKey -Key ([string]$item.FullKey)
+            }
+        }
+    }
+    foreach ($record in @($copy.OfficeLicenses)) {
+        if ($null -ne $record -and $record.PSObject.Properties['FullKeyCandidate']) {
+            $record.FullKeyCandidate = Mask-ProductKey -Key ([string]$record.FullKeyCandidate)
+        }
+    }
+    return $copy
+}
+
+function New-TMSyncPayload {
+    param (
+        [object]$Snapshot,
+        [string]$RequestId,
+        [switch]$IncludeFullKeys
+    )
+
+    if ([string]::IsNullOrWhiteSpace($RequestId)) { $RequestId = [guid]::NewGuid().ToString() }
+
+    # Build a private copy so masking never mutates the caller's snapshot.
+    $windows = Copy-TMDeepObject -InputObject $Snapshot.Windows
+    $officeLicenses = @()
+    foreach ($record in @($Snapshot.OfficeLicenses)) {
+        if ($null -ne $record) { $officeLicenses += Copy-TMDeepObject -InputObject $record }
+    }
+
+    if (-not $IncludeFullKeys) {
+        foreach ($candidate in @($windows.Keys)) {
+            if ($null -ne $candidate -and $candidate.PSObject.Properties['FullKey']) {
+                $candidate.FullKey = ''
+            }
+        }
+        foreach ($record in $officeLicenses) {
+            if ($record.PSObject.Properties['FullKeyCandidate']) {
+                $record.FullKeyCandidate = ''
+            }
+        }
+    }
+
+    return [ordered]@{
+        schemaVersion = 2
+        requestId     = $RequestId
+        clientVersion = $(if ($global:TM_CONFIG) { $global:TM_CONFIG.version } else { '1.3.0' })
+        secretPin     = $env:TM_WINCARE_PIN
+        device        = [ordered]@{ deviceId = $Snapshot.DeviceIdentity.DeviceId; computerName = $Snapshot.Hardware.ComputerName }
+        scan          = [ordered]@{ scanId = $Snapshot.ScanId; scannedAt = $Snapshot.ScannedAt }
+        inventory     = [ordered]@{ windows = $windows; officeLicenses = @($officeLicenses) }
+        options       = [ordered]@{ updateDeviceRow = $true; appendScanHistory = $true; includeFullKeys = [bool]$IncludeFullKeys }
+    }
+}
+
+function Export-TMInventorySnapshot {
+    param (
+        [object]$Snapshot,
+        [ValidateSet('CSV', 'JSON', 'TXT')]
+        [string]$Format,
+        [string]$Path,
+        [switch]$IncludeFullKeys
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Path)) { throw 'Export-TMInventorySnapshot requires -Path.' }
+    $directory = Split-Path -Parent $Path
+    if ($directory -and -not (Test-Path -LiteralPath $directory)) {
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    }
+
+    $copy = Protect-TMInventoryCopy -Snapshot $Snapshot -IncludeFullKeys ([bool]$IncludeFullKeys)
+
+    switch ($Format) {
+        'JSON' {
+            $copy | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $Path -Encoding UTF8
+        }
+        'CSV' {
+            # Record-per-row: one row per Windows candidate plus one per Office record, discriminated by RecordType.
+            $rows = @()
+            $scanId = [string]$copy.ScanId
+            $scannedAt = [string]$copy.ScannedAt
+            $deviceId = [string]$copy.DeviceIdentity.DeviceId
+            $computerName = [string]$copy.Hardware.ComputerName
+
+            foreach ($candidate in @($copy.Windows.Keys)) {
+                if ($null -eq $candidate) { continue }
+                $rows += [PSCustomObject][ordered]@{
+                    RecordType            = 'Windows'
+                    ScanId                = $scanId
+                    ScannedAt             = $scannedAt
+                    DeviceId              = $deviceId
+                    ComputerName          = $computerName
+                    KeySource             = [string]$candidate.KeySource
+                    ProductName           = [string]$candidate.ProductName
+                    LicenseName           = ''
+                    Description           = [string]$candidate.Description
+                    LicenseStatus         = $candidate.LicenseStatus
+                    PartialProductKey     = [string]$candidate.PartialProductKey
+                    FullKeyAvailable      = $candidate.FullKeyAvailable
+                    FullKey               = [string]$candidate.FullKey
+                    IsCurrentInstalledKey = $candidate.IsCurrentInstalledKey
+                    MatchConfidence       = [string]$candidate.MatchConfidence
+                    SkuId                 = ''
+                    InstallType           = ''
+                    Version               = ''
+                    DetectionNotes        = [string]$candidate.DetectionNotes
+                }
+            }
+            foreach ($record in @($copy.OfficeLicenses)) {
+                if ($null -eq $record) { continue }
+                $rows += [PSCustomObject][ordered]@{
+                    RecordType            = 'Office'
+                    ScanId                = $scanId
+                    ScannedAt             = $scannedAt
+                    DeviceId              = $deviceId
+                    ComputerName          = $computerName
+                    KeySource             = [string]$record.FullKeySource
+                    ProductName           = [string]$record.OfficeProductName
+                    LicenseName           = [string]$record.OfficeLicenseName
+                    Description           = [string]$record.OfficeLicenseDescription
+                    LicenseStatus         = [string]$record.OfficeLicenseStatus
+                    PartialProductKey     = [string]$record.OfficePartialProductKey
+                    FullKeyAvailable      = [bool]$record.FullKeyCandidate
+                    FullKey               = [string]$record.FullKeyCandidate
+                    IsCurrentInstalledKey = $false
+                    MatchConfidence       = [string]$record.FullKeyMatchStatus
+                    SkuId                 = [string]$record.OfficeSkuId
+                    InstallType           = [string]$record.OfficeInstallType
+                    Version               = [string]$record.OfficeVersion
+                    DetectionNotes        = ''
+                }
+            }
+            $rows | Export-Csv -Path $Path -NoTypeInformation -Encoding UTF8
+        }
+        'TXT' {
+            $lines = New-Object System.Collections.Generic.List[string]
+            $lines.Add('TM-WinCare Inventory Snapshot')
+            $lines.Add(('Scan ID          : {0}' -f $copy.ScanId))
+            $lines.Add(('Scanned At       : {0}' -f $copy.ScannedAt))
+            $lines.Add(('Device ID        : {0} ({1})' -f $copy.DeviceIdentity.DeviceId, $copy.DeviceIdentity.Source))
+            $lines.Add(('Full keys        : {0}' -f $(if ($IncludeFullKeys) { 'included' } else { 'masked' })))
+            $lines.Add('')
+            $lines.Add('[Hardware]')
+            $lines.Add(('  Computer Name : {0}' -f $copy.Hardware.ComputerName))
+            $lines.Add(('  Domain        : {0}' -f $copy.Hardware.Domain))
+            $lines.Add(('  Manufacturer  : {0}' -f $copy.Hardware.Manufacturer))
+            $lines.Add(('  Model         : {0}' -f $copy.Hardware.Model))
+            $lines.Add(('  System UUID   : {0}' -f $copy.Hardware.SystemUuid))
+            $lines.Add(('  Baseboard     : {0} {1} / {2}' -f $copy.Hardware.BaseboardManufacturer, $copy.Hardware.BaseboardModel, $copy.Hardware.BaseboardSerial))
+            $lines.Add('')
+            $lines.Add('[Operating System]')
+            $lines.Add(('  Caption       : {0}' -f $copy.Os.Caption))
+            $lines.Add(('  Version/Build : {0} / {1} ({2})' -f $copy.Os.Version, $copy.Os.Build, $copy.Os.Architecture))
+            $lines.Add('')
+            $lines.Add('[Windows License]')
+            $lines.Add(('  Product       : {0}' -f $copy.Windows.ProductName))
+            $lines.Add(('  Status        : {0} ({1})' -f $copy.Windows.LicenseStatusText, $copy.Windows.LicenseStatus))
+            $lines.Add(('  Channel       : {0}' -f $copy.Windows.LicenseChannel))
+            $lines.Add(('  Partial Key   : {0}' -f $copy.Windows.PartialProductKey))
+            $lines.Add('  Candidates    :')
+            foreach ($candidate in @($copy.Windows.Keys)) {
+                if ($null -eq $candidate) { continue }
+                $lines.Add(('    [{0}] {1} | current={2} | confidence={3}' -f $candidate.KeySource, $candidate.FullKey, $candidate.IsCurrentInstalledKey, $candidate.MatchConfidence))
+                $lines.Add(('      {0}' -f $candidate.DetectionNotes))
+            }
+            $lines.Add('')
+            $lines.Add('[Office Licenses]')
+            if (@($copy.OfficeLicenses).Count -eq 0) {
+                $lines.Add('  (none detected)')
+            }
+            $index = 0
+            foreach ($record in @($copy.OfficeLicenses)) {
+                if ($null -eq $record) { continue }
+                $index++
+                $lines.Add(('  {0}. {1}' -f $index, $record.OfficeLicenseName))
+                $lines.Add(('     Status: {0} | Partial: {1} | Full: {2} | Match: {3}' -f $record.OfficeLicenseStatus, $record.OfficePartialProductKey, $record.FullKeyCandidate, $record.FullKeyMatchStatus))
+                $lines.Add(('     SKU: {0} | {1} | {2}' -f $record.OfficeSkuId, $record.OfficeInstallType, $record.OfficeVersion))
+            }
+            Set-Content -LiteralPath $Path -Value $lines -Encoding UTF8
+        }
+    }
+
+    return $Path
+}
