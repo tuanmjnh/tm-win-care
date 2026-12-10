@@ -1,4 +1,4 @@
-# TM-WinCare - Unit Tests for Functional Modules
+﻿# TM-WinCare - Unit Tests for Functional Modules
 # Adheres to Section 15 of TM-WinCare-Architecture-v1.2.md
 
 $testRoot = $PSScriptRoot
@@ -14,6 +14,7 @@ Write-Host "=========================================================" -Foregrou
 . (Join-Path $srcRoot "Modules/PostInstall/PostInstall.ps1")
 . (Join-Path $srcRoot "Modules/Optimization/Optimization.ps1")
 . (Join-Path $srcRoot "Modules/Maintenance/Maintenance.ps1")
+. (Join-Path $srcRoot "Modules/WindowsUpdate/WindowsUpdate.ps1")
 . (Join-Path $srcRoot "Modules/Repair/Repair.ps1")
 . (Join-Path $srcRoot "Modules/Network/Network.ps1")
 . (Join-Path $srcRoot "Modules/Printer/Printer.ps1")
@@ -120,6 +121,13 @@ Assert-ModuleTest -Name "Verify Full System Auto Optimize Handler" -TestBlock {
 # 9. Test Full Sequential Repair Pipeline Handler
 Assert-ModuleTest -Name "Verify Full Sequential Repair Pipeline Handler" -TestBlock {
     return [bool](Get-Command "Invoke-FullSequentialRepair" -ErrorAction SilentlyContinue)
+}
+
+Assert-ModuleTest -Name "Verify Windows Update Manager menu handler" -TestBlock {
+    return [bool](Get-Command "Show-TMWindowsUpdateMenu" -ErrorAction SilentlyContinue)
+}
+Assert-ModuleTest -Name "Verify LicenseModel handlers are loaded" -TestBlock {
+    return [bool](Get-Command "Get-TMInventorySnapshot" -ErrorAction SilentlyContinue)
 }
 
 Write-Host "---------------------------------------------------------" -ForegroundColor DarkGray

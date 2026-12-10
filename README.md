@@ -6,7 +6,7 @@
 
 > **Language / Ngôn ngữ:** **English (Default)** | [🇻🇳 Tiếng Việt (Tài liệu hướng dẫn Tiếng Việt)](docs/README.vi.md)  
 > **Platform Target:** **Windows 10** and **Windows 11** (Home / Pro / Enterprise)  
-> **Version:** **1.2.0** | **Safe by Default • Zero Dependencies • Offline Capable**
+> **Version:** **1.3.0** | **Safe by Default • Zero Dependencies • Offline Capable**
 
 TM-WinCare is an open-source, zero-dependency console toolkit designed for IT administrators, power users, and developers. It streamlines Windows post-installation setup, safe performance tuning, automated system repairs, LAN networking diagnostics, printer troubleshooting, and local AI/developer cache management.
 
@@ -18,7 +18,7 @@ TM-WinCare is an open-source, zero-dependency console toolkit designed for IT ad
 
 Run directly from Windows PowerShell without downloading or extracting any files. Open PowerShell (as Administrator) and paste:
 
-#### 🔹 1. Launch the Full TM-WinCare Toolkit (All 12 Modules):
+#### 🔹 1. Launch the Full TM-WinCare Toolkit (All 13 Modules):
 ```powershell
 irm https://raw.githubusercontent.com/tuanmjnh/tm-win-care/main/get.ps1 | iex
 ```
@@ -54,7 +54,7 @@ Ideal for field technicians carrying tools on a USB drive:
 2. Download your preferred package:
    - **[`TM-WinCare-AIO.cmd`](https://github.com/tuanmjnh/tm-win-care/releases/latest/download/TM-WinCare-AIO.cmd)**: Single-file launcher. Automatically requests elevation and runs the full toolkit.
    - **[`Check-License.cmd`](https://github.com/tuanmjnh/tm-win-care/releases/latest/download/Check-License.cmd)**: Standalone 1-click license decoder & IT inventory synchronizer.
-   - **[`TM-WinCare-v1.2.0-Portable.zip`](https://github.com/tuanmjnh/tm-win-care/releases/latest/download/TM-WinCare-v1.2.0-Portable.zip)**: Full offline portable archive with modular code and catalog data.
+   - **[`TM-WinCare-v1.3.0-Portable.zip`](https://github.com/tuanmjnh/tm-win-care/releases/latest/download/TM-WinCare-v1.3.0-Portable.zip)**: Full offline portable archive with modular code and catalog data.
 3. Double-click `TM-WinCare-AIO.cmd` to start.
 
 ---
@@ -101,6 +101,7 @@ cd tm-win-care
   [10] Accounts & Access Management
   [11] Quick Diagnostic Commands
   [12] Backup & State Restore
+  [13] Windows Update Management
   [ 0] Exit
 =========================================================
 ```
@@ -118,6 +119,7 @@ cd tm-win-care
 10. **Accounts**: Local user inventory, user management, and Credential Manager shortcuts.
 11. **Quick Commands**: Fast launcher for 20+ Windows diagnostic applets (devmgmt, diskmgmt, perfmon, ncpa, etc.).
 12. **Backup & Restore**: View snapshot manifests and perform 1-click state rollback.
+13. **Windows Update Management**: Audited Windows Update state inspection, pause/resume, policy plans with verify and restore.
 
 ---
 
@@ -145,9 +147,9 @@ tm-win-care/
 ├── src/
 │   ├── Core/            # Bootstrap, Logger, Admin, Backup, Restore, Menu
 │   ├── UI/              # Colors, Tables, Prompts
-│   ├── Modules/         # 12 functional toolkit modules
+│   ├── Modules/         # 13 functional toolkit modules
 │   └── Main.ps1         # Application entry point
-├── tests/Unit/          # Automated test suite (CoreTests, ModuleTests)
+├── tests/Unit/          # Automated test suite (CoreTests, ModuleTests, LicenseTests, UpdateManagerTests)
 ├── Start.cmd            # Offline Windows batch launcher
 ├── get.ps1              # Online bootstrap launcher
 └── README.md            # Primary documentation (English)
@@ -159,7 +161,7 @@ tm-win-care/
 
 Run the built-in automated test suite:
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& { & .\tests\Unit\CoreTests.ps1; & .\tests\Unit\ModuleTests.ps1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& { & .\tests\Unit\CoreTests.ps1; & .\tests\Unit\ModuleTests.ps1; & .\tests\Unit\LicenseTests.ps1; & .\tests\Unit\UpdateManagerTests.ps1 }"
 ```
 
 ---

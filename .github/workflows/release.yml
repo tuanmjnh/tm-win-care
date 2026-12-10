@@ -23,10 +23,58 @@ jobs:
         run: |
           ./tests/Unit/ModuleTests.ps1
 
+      - name: Run License Tests
+        shell: pwsh
+        run: |
+          ./tests/Unit/LicenseTests.ps1
+
+      - name: Run Update Manager Tests
+        shell: pwsh
+        run: |
+          ./tests/Unit/UpdateManagerTests.ps1
+
       - name: Build All-In-One Packages
         shell: pwsh
         run: |
           ./scripts/build.ps1
+
+      - name: Verify generated artifacts are current
+        shell: pwsh
+        run: |
+          git diff --exit-code -- dist get.ps1 "Windows & Office License Management (IT Inventory)"
+
+      - name: Verify Windows PowerShell 5.1 parse compatibility
+        shell: powershell
+        run: |
+          $failed = $false
+
+          # Published .ps1 artifacts are served to `irm <url> | iex`; Windows PowerShell 5.1 treats a leading UTF-8 BOM
+          # as a command name and fails, so they must stay BOM-free (their .cmd twins are the direct-run path).
+          foreach ($artifact in @("dist/TM-WinCare-AIO.ps1", "dist/Check-License.ps1", "get.ps1")) {
+            $bytes = [System.IO.File]::ReadAllBytes($artifact)
+            if ($bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+              Write-Host "[FAIL] $artifact starts with a UTF-8 BOM; 'irm <url> | iex' breaks under Windows PowerShell 5.1."
+              $failed = $true
+            }
+          }
+
+          # dist/TM-WinCare-AIO.ps1 is not parsed here: its text is only safe for 5.1 when read as UTF-8, and it ships
+          # with the AIO.cmd twin for direct runs. Everything else must parse under the 5.1 grammar.
+          $scripts = @(Get-ChildItem -Recurse -Filter *.ps1 src, tests, scripts) + @(Get-Item "dist/Check-License.ps1")
+          foreach ($script in $scripts) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$null, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              Write-Host "[FAIL] $($script.FullName): $($errors.Count) parse error(s) under Windows PowerShell 5.1"
+              $errors | Select-Object -First 3 | ForEach-Object {
+                Write-Host "        line $($_.Extent.StartLineNumber): $($_.Message)"
+              }
+              $failed = $true
+            }
+          }
+
+          if ($failed) { exit 1 }
+          Write-Host "[OK] Artifacts are BOM-free and all checked scripts parse under Windows PowerShell 5.1."
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
