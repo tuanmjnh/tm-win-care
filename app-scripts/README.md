@@ -40,10 +40,19 @@ and never touch `Devices`.
 
 `migrateLegacyRows(dryRun)` copies `Danh_Sach_May` into `Devices` and
 `ScanHistory`. It never writes `Licenses` (the legacy tab has no per-licence
-detail) and never modifies, renames, reorders or clears `Danh_Sach_May`.
+detail) and never modifies, renames, reorders or clears `Danh_Sach_May`. The
+misnamed `Key_Win_5_Cuoi` column is reduced to its last five characters; a value
+that cannot be reduced is left blank and reported, so a full key never reaches a
+v2 tab.
+
+Because `Scan_ID = MIGRATED:<row number>` is positional, do not edit, insert or
+reorder `Danh_Sach_May` rows until the migration has completed (dry run and
+final write).
 
 1. **Back up first.** Make a copy of the spreadsheet and export it as XLSX
-   before touching anything.
+   before touching anything. The legacy tab already holds full Windows **and**
+   Office product keys, so both the copy and the XLSX are key-bearing files:
+   treat them accordingly and never put them in shared storage.
 2. Run `setupSchemaV2` so the four v2 tabs exist.
 3. In the Apps Script editor run `migrateLegacyRows(true)` (the default is dry
    run; `migrateLegacyRows()` behaves the same). It writes nothing and returns a
@@ -51,10 +60,14 @@ detail) and never modifies, renames, reorders or clears `Danh_Sach_May`.
    conflicts }`.
 4. Review `duplicateDeviceIds` and every `conflicts` line:
    - **`Device_ID ... is legacy-only`** — the row had no valid UUID, so the ID
-     was hashed from `serial|model`. The legacy tab has no baseboard
-     manufacturer, so the client's `HW:` hash (which includes manufacturer)
-     will differ. These rows will not merge with a future v2 scan of the same
-     PC.
+     was hashed from `serial|model`. The legacy model column is composed
+     differently from the client's `manufacturer|model` hash input, so the
+     client's `HW:` value will differ. These rows will not merge with a future
+     v2 scan of the same PC.
+   - **`Windows partial key could not be reduced`** — the misnamed
+     `Key_Win_5_Cuoi` column did not contain a recognisable 5-character token
+     (or a full key to trim); the cell is left blank and the raw value is never
+     copied.
    - **`Row N unresolved`** — no UUID and no board serial. The row is counted
      as skipped and not migrated. Fill in the serial in the legacy tab or accept
      the loss.

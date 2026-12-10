@@ -564,8 +564,6 @@ const LEGACY_ALIASES = {
   windowsPartialKey: ["Key_Win_5_Cuoi", "5 ký tự cuối Key Windows", "Windows_Partial_Key"],
   officeVersion: ["Phien_Ban_Office", "Phiên bản Office", "Office_Version"],
   officeStatus: ["Trang_Thai_Office", "Trạng thái Office"],
-  officePartialKey: ["Key_Office_5_Cuoi", "5 ký tự cuối Key Office"],
-  source: ["Nguon_Nhap", "Nguồn nhập", "Inventory_Source"],
   notes: ["Ghi_Chu", "Ghi chú", "Notes"],
   timestamp: ["Thoi_Gian_Check", "Thời gian check", "Timestamp"],
 };
@@ -580,8 +578,6 @@ const LEGACY_CONCEPTS = {
   windowsPartialKey: "Windows partial key",
   officeVersion: "Office version",
   officeStatus: "Office licence status",
-  officePartialKey: "Office partial key",
-  source: "inventory source",
   notes: "notes",
   timestamp: "scan timestamp",
 };
@@ -597,6 +593,28 @@ function findAliasColumn_(map, aliases) {
 
 function isBlankText_(value) {
   return text_(value).trim() === "";
+}
+
+// The legacy "5 char" column is misnamed: its producer writes
+// "Active: <full key> | Backup: <full key> | OEM-BIOS: <full key>".
+// Reduce to the last five characters so a full key never reaches a v2 cell.
+function partialKeyFromLegacy_(raw) {
+  const segment = text_(raw).split("|")[0];
+  const marker = segment.indexOf(": ");
+  const candidate = (marker === -1 ? segment : segment.slice(marker + 2)).trim();
+  if (!candidate || /^N\/A$/i.test(candidate)) {
+    return { value: "", reduced: true };
+  }
+  if (/^[A-Za-z0-9]{5}$/.test(candidate)) {
+    return { value: candidate.toUpperCase(), reduced: true };
+  }
+  if (/^([A-Za-z0-9]{5}-){4}[A-Za-z0-9]{5}$/.test(candidate)) {
+    return { value: candidate.slice(-5).toUpperCase(), reduced: true };
+  }
+  if (/^[A-Za-z0-9]{25}$/.test(candidate)) {
+    return { value: candidate.slice(-5).toUpperCase(), reduced: true };
+  }
+  return { value: "", reduced: false };
 }
 
 // Mirrors Test-PlaceholderIdentifier in LicenseModel.ps1.
@@ -631,8 +649,7 @@ function canonicalUuid_(value) {
   const compact = text_(value)
     .trim()
     .replace(/^\{/, "")
-    .replace(/\}$/, "")
-    .replace(/\s+/g, "");
+    .replace(/\}$/, "");
   if (!/^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$/.test(compact)) {
     return "";
   }
@@ -701,7 +718,7 @@ function legacyCellRaw_(row, column) {
     return "";
   }
   const value = row[column];
-  return value instanceof Date ? value : text_(value).trim();
+  return value instanceof Date ? value.toISOString() : text_(value).trim();
 }
 
 function legacyRowFields_(row, columns) {
@@ -715,8 +732,6 @@ function legacyRowFields_(row, columns) {
     windowsPartialKey: legacyCell_(row, columns.windowsPartialKey),
     officeVersion: legacyCell_(row, columns.officeVersion),
     officeStatus: legacyCell_(row, columns.officeStatus),
-    officePartialKey: legacyCell_(row, columns.officePartialKey),
-    source: legacyCell_(row, columns.source),
     notes: legacyCell_(row, columns.notes),
     timestamp: legacyCellRaw_(row, columns.timestamp),
   };
@@ -941,6 +956,16 @@ function migrateLegacyRows(dryRun) {
       continue;
     }
 
+    const partial = partialKeyFromLegacy_(fields.windowsPartialKey);
+    fields.windowsPartialKey = partial.value;
+    if (!partial.reduced) {
+      report.conflicts.push(
+        "Row " +
+          rowNumber +
+          ": Windows partial key could not be reduced to 5 characters; left blank.",
+      );
+    }
+
     let deviceId = legacyDeviceId_(fields.uuid, fields.boardSerial, fields.boardModel);
     if (!deviceId) {
       deviceId = "LEGACY:" + rowNumber;
@@ -964,7 +989,7 @@ function migrateLegacyRows(dryRun) {
           rowNumber +
           ": Device_ID " +
           deviceId +
-          " is legacy-only (hashed from serial|model; the legacy tab has no baseboard manufacturer) and will not merge with a future schema v2 scan of the same PC.",
+          " is legacy-only (the legacy model column has a different composition than the client's manufacturer|model hash input), so it will not merge with a future schema v2 scan of the same PC.",
       );
     }
 
@@ -1023,7 +1048,22 @@ function migrateLegacyRows(dryRun) {
     return finish();
   }
 
+  // Same lock discipline as doPost: nothing is written before the lock is held.
+  const lock = LockService.getScriptLock();
+  let acquired = false;
+  let deviceStartRow = 0;
+  let deviceColumns = 0;
   try {
+    try {
+      lock.waitLock(30000);
+      acquired = true;
+    } catch (lockError) {
+      report.conflicts.push(
+        "Could not acquire the script lock within 30 s; nothing was written. Re-run the migration.",
+      );
+      return finish();
+    }
+
     const deviceMatrix = [];
     const historyMatrix = [];
     for (let i = 0; i < accepted.length; i++) {
@@ -1031,21 +1071,40 @@ function migrateLegacyRows(dryRun) {
       deviceMatrix.push(buildRow_(devicesMap, legacyDeviceFields_(entry.fields, entry.deviceId, entry.scanId)));
       historyMatrix.push(buildRow_(historyMap, legacyHistoryFields_(entry.fields, entry.deviceId, entry.scanId)));
     }
-    devicesSheet
-      .getRange(devicesSheet.getLastRow() + 1, 1, deviceMatrix.length, deviceMatrix[0].length)
-      .setValues(deviceMatrix);
+    deviceStartRow = devicesSheet.getLastRow() + 1;
+    deviceColumns = deviceMatrix[0].length;
+    devicesSheet.getRange(deviceStartRow, 1, deviceMatrix.length, deviceColumns).setValues(deviceMatrix);
     historySheet
       .getRange(historySheet.getLastRow() + 1, 1, historyMatrix.length, historyMatrix[0].length)
       .setValues(historyMatrix);
     SpreadsheetApp.flush();
     report.written = accepted.length;
   } catch (err) {
+    // Remove the devices rows if the history write/flush failed, so a re-run can
+    // retry instead of hitting the live-row guard with no history row.
+    if (acquired && deviceStartRow > 0 && deviceColumns > 0) {
+      try {
+        devicesSheet
+          .getRange(deviceStartRow, 1, accepted.length, deviceColumns)
+          .clearContent();
+      } catch (cleanupError) {
+        report.conflicts.push(
+          "Rollback of partially written Devices rows failed; clear rows " +
+            deviceStartRow +
+            "+ manually before re-running.",
+        );
+      }
+    }
     report.conflicts.push(
       "Migration write failed: " +
         (err && err.message ? String(err.message) : String(err)) +
         ". Re-run the dry run and check the tabs.",
     );
     report.written = 0;
+  } finally {
+    if (acquired) {
+      lock.releaseLock();
+    }
   }
   return finish();
 }

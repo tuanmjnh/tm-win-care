@@ -72,6 +72,14 @@ class FakeRange {
       }
     }
   }
+
+  clearContent() {
+    for (let r = 0; r < this.numRows; r++) {
+      for (let c = 0; c < this.numColumns; c++) {
+        this.write(this.row + r, this.column + c, "");
+      }
+    }
+  }
 }
 
 class FakeSheet {
@@ -458,6 +466,19 @@ function snapshotAll(ss) {
 
 function sha256Hex(value) {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+const FULL_KEY_PATTERN = /[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}/;
+
+function v2Cells(env) {
+  const out = [];
+  ["Devices", "ScanHistory", "Licenses", "SyncEvents"].forEach((name) => {
+    const sheet = env.ss.getSheetByName(name);
+    sheet.cells.forEach((line) => {
+      line.forEach((cell) => out.push(String(cell)));
+    });
+  });
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -942,16 +963,31 @@ test("migrateLegacyRows derives UUID, HW and LEGACY ids from the ladder", () => 
       "",
       "",
     ],
+    [
+      "PC-4",
+      "",
+      "MODEL-4",
+      "SN-4",
+      "Windows 10",
+      "Licensed",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
     ["PC-3", "", "", "", "", "", "", "", "", "", "", "", ""],
   ]);
 
   const report = env.api.migrateLegacyRows(false);
-  assert.strictEqual(report.scanned, 3);
-  assert.strictEqual(report.mapped, 2);
+  assert.strictEqual(report.scanned, 4);
+  assert.strictEqual(report.mapped, 3);
   assert.strictEqual(report.skipped, 1, "no material means LEGACY:<row> and skipped");
 
   const devices = env.ss.getSheetByName("Devices");
-  assert.strictEqual(devices.dataRows().length, 2);
+  assert.strictEqual(devices.dataRows().length, 3);
   assert.strictEqual(
     devices.cell(2, "Device_ID"),
     "UUID:abcdef12-3456-7890-abcd-ef1234567890",
@@ -962,10 +998,16 @@ test("migrateLegacyRows derives UUID, HW and LEGACY ids from the ladder", () => 
     "HW id hashes serial|model, lowercased and trimmed",
   );
   assert.strictEqual(devices.cell(3, "Baseboard_Model"), "MODEL-3");
+  assert.strictEqual(
+    report.conflicts.filter((line) => line.indexOf("legacy-only") !== -1).length,
+    2,
+    "exactly one caveat per HW row",
+  );
 
   const history = env.ss.getSheetByName("ScanHistory");
   assert.strictEqual(history.cell(2, "Scan_ID"), "MIGRATED:2");
   assert.strictEqual(history.cell(3, "Scan_ID"), "MIGRATED:3");
+  assert.strictEqual(history.cell(4, "Scan_ID"), "MIGRATED:4");
   assert.strictEqual(history.cell(3, "Hardware_Summary"), "Board: MODEL-3 | Serial: SN-3");
 });
 
@@ -1048,6 +1090,7 @@ test("migrateLegacyRows writes one Devices and ScanHistory row per accepted row"
   assert.strictEqual(history.cell(2, "Client_Version"), "legacy");
   assert.strictEqual(history.cell(2, "Office_License_Count"), 0);
   assert.strictEqual(history.cell(2, "Schema_Version"), 2);
+  assert.strictEqual(countRows(env.ss, "SyncEvents"), 0, "migration writes no SyncEvents");
 
   assert.deepStrictEqual(
     JSON.parse(JSON.stringify(legacy.cells)),
@@ -1187,6 +1230,136 @@ test("migrated cells still go through sanitizeCell_", () => {
     env.ss.getSheetByName("Devices").cell(2, "Notes"),
     "'=cmd|calc",
     "formula must be inert",
+  );
+});
+
+test("migrateLegacyRows reduces the misnamed Windows key column to five characters", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "11111111-2222-4333-8444-555555555555",
+      "M",
+      "SN-1",
+      "Win 11",
+      "Licensed",
+      "Active: AAAAA-BBBBB-CCCCC-DDDDD-EEEEE | OEM-BIOS: FFFFF-GGGGG-HHHHH-IIIII-JJJJJ",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+    [
+      "PC-2",
+      "66666666-7777-4888-8999-000000000000",
+      "M",
+      "SN-2",
+      "Win 11",
+      "Licensed",
+      "5-Cuoi: ZZZZZ",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+    [
+      "PC-3",
+      "22222222-3333-4444-8555-666666666666",
+      "M",
+      "SN-3",
+      "Win 11",
+      "Licensed",
+      "N/A",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+  ]);
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.strictEqual(report.written, 3);
+
+  const devices = env.ss.getSheetByName("Devices");
+  const history = env.ss.getSheetByName("ScanHistory");
+  assert.strictEqual(devices.cell(2, "Windows_Partial_Key"), "EEEEE");
+  assert.strictEqual(history.cell(2, "Windows_Partial_Key"), "EEEEE");
+  assert.strictEqual(devices.cell(3, "Windows_Partial_Key"), "ZZZZZ");
+  assert.strictEqual(history.cell(3, "Windows_Partial_Key"), "ZZZZZ");
+  assert.strictEqual(devices.cell(4, "Windows_Partial_Key"), "");
+  assert.strictEqual(history.cell(4, "Windows_Partial_Key"), "");
+
+  // The invariant: no v2 cell may ever hold a full 25-character product key.
+  v2Cells(env).forEach((cell) => {
+    assert.ok(
+      !FULL_KEY_PATTERN.test(cell),
+      "v2 cells must not contain a full product key: " + cell,
+    );
+  });
+});
+
+test("an unreducible legacy Windows key is blanked without leaking the raw value", () => {
+  const env = makeEnv();
+  seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "11111111-2222-4333-8444-555555555555",
+      "M",
+      "SN-1",
+      "Win 11",
+      "Licensed",
+      "Active: AAAAA-BBBBB-CCCCC-DDDDD",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
+  ]);
+
+  const report = env.api.migrateLegacyRows(false);
+  assert.ok(
+    report.conflicts.some((line) => line.indexOf("could not be reduced") !== -1),
+    "the operator must be told",
+  );
+  assert.strictEqual(
+    JSON.stringify(report).indexOf("AAAAA"),
+    -1,
+    "the raw value must never appear in the report",
+  );
+  assert.strictEqual(env.ss.getSheetByName("Devices").cell(2, "Windows_Partial_Key"), "");
+  assert.strictEqual(countRows(env.ss, "Devices"), 1, "the row is still migrated");
+});
+
+test("a Date legacy timestamp is written as an ISO string", () => {
+  const env = makeEnv();
+  const stamp = new Date("2026-03-04T05:06:07.000Z");
+  seedLegacy(env, LEGACY_HEADERS, [
+    [
+      "PC-1",
+      "11111111-2222-4333-8444-555555555555",
+      "M",
+      "SN-1",
+      "Win 11",
+      "Licensed",
+      "ABCDE",
+      "",
+      "",
+      "",
+      "",
+      "",
+      stamp,
+    ],
+  ]);
+
+  env.api.migrateLegacyRows(false);
+  assert.strictEqual(env.ss.getSheetByName("Devices").cell(2, "First_Seen_At"), stamp.toISOString());
+  assert.strictEqual(
+    env.ss.getSheetByName("ScanHistory").cell(2, "Scanned_At"),
+    stamp.toISOString(),
   );
 });
 
