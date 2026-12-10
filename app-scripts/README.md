@@ -20,7 +20,10 @@ be renamed, reordered, or written to.
 5. **Deploy > New deployment > Web app**, execute as *Me*, access *Anyone* (the
    client posts from Windows PowerShell without a Google session), then copy
    the `/exec` URL into the client configuration.
-6. Rotate any PIN that was ever embedded in a public script, log, or chat: the
+6. **Restrict the spreadsheet's sharing.** Share it only with the technicians
+   who run the inventory, and remove any "Anyone with the link" access: the
+   legacy `Danh_Sach_May` tab still holds full product keys.
+7. Rotate any PIN that was ever embedded in a public script, log, or chat: the
    static PIN is a shared secret, not strong authentication.
 
 Keep `Danh_Sach_May` as a read-only rollback copy. `setupFormAndTrigger` and
@@ -35,6 +38,9 @@ and never touch `Devices`.
   scan's row rewrite. Keep operator notes in `Notes`.
 - A form submission that cannot get the script lock within 30 s is dropped (the
   Google Form keeps the response, so it is recoverable by re-entry).
+- The PIN-protected `/exec` endpoint has no brute-force throttling or lockout
+  (deliberately deferred), so treat the deployment URL as a secret too and
+  rotate `TM_PIN` if it may have leaked.
 
 ## Legacy migration runbook (one-time backfill)
 
