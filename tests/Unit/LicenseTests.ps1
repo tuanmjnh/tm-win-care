@@ -1,0 +1,81 @@
+# TM-WinCare - Unit Tests for Licensing Modules
+# Adheres to Section 15 of TM-WinCare-Architecture-v1.2.md
+
+$testRoot = $PSScriptRoot
+$srcRoot = Join-Path $testRoot "../../src"
+
+Write-Host "=========================================================" -ForegroundColor Cyan
+Write-Host "             TM-WINCARE - LICENSE TEST SUITE            " -ForegroundColor White
+Write-Host "=========================================================" -ForegroundColor Cyan
+
+$passed = 0
+$failed = 0
+
+function Assert-Test {
+    param (
+        [string]$Name,
+        [scriptblock]$TestBlock
+    )
+    try {
+        $result = & $TestBlock
+        if ($result) {
+            Write-Host " [PASS] $Name" -ForegroundColor Green
+            $script:passed++
+        } else {
+            Write-Host " [FAIL] $Name (Condition returned false)" -ForegroundColor Red
+            $script:failed++
+        }
+    } catch {
+        Write-Host " [FAIL] $Name (Exception: $($_.Exception.Message))" -ForegroundColor Red
+        $script:failed++
+    }
+}
+
+. (Join-Path $srcRoot "Modules/Licensing/LicenseModel.ps1")
+
+Assert-Test -Name "All-zero DigitalProductId decodes to 25 B characters" -TestBlock {
+    $bin = New-Object byte[] 164
+    $key = ConvertFrom-DigitalProductId -DigitalProductId $bin
+    return ($key -eq "BBBBB-BBBBB-BBBBB-BBBBB-BBBBB" -and $bin[52] -eq 0)
+}
+
+Assert-Test -Name "Short or null DigitalProductId returns null" -TestBlock {
+    return ($null -eq (ConvertFrom-DigitalProductId -DigitalProductId ([byte[]](1,2,3))) -and
+            $null -eq (ConvertFrom-DigitalProductId -DigitalProductId $null))
+}
+
+Assert-Test -Name "Mask keeps only the last five characters" -TestBlock {
+    return ((Mask-ProductKey -Key "BBBBB-CCCCC-DDDDD-FFFFF-GGGGG") -eq "*****-*****-*****-*****-GGGGG")
+}
+
+Assert-Test -Name "Placeholder identifiers are rejected" -TestBlock {
+    return (Test-PlaceholderIdentifier "N/A") -and
+           (Test-PlaceholderIdentifier "00000000-0000-0000-0000-000000000000") -and
+           (Test-PlaceholderIdentifier "Default string") -and
+           (-not (Test-PlaceholderIdentifier "4C4C4544-0038-3010-8052-B4C04F4D3332"))
+}
+
+Assert-Test -Name "Valid UUID becomes a normalized UUID device ID" -TestBlock {
+    $id = Get-TMDeviceIdentity -SystemUuid "4C4C4544-0038-3010-8052-B4C04F4D3332" -BaseboardSerial "SER" -Manufacturer "Dell" -Model "OptiPlex"
+    return ($id.DeviceId -eq "UUID:4c4c4544-0038-3010-8052-b4c04f4d3332" -and $id.Source -eq "UUID")
+}
+
+Assert-Test -Name "Missing hardware produces one stable local GUID" -TestBlock {
+    $state = Join-Path ([System.IO.Path]::GetTempPath()) ("tm-device-" + [guid]::NewGuid() + ".json")
+    $a = Get-TMDeviceIdentity -SystemUuid "N/A" -BaseboardSerial "N/A" -Manufacturer "N/A" -Model "N/A" -StatePath $state
+    $b = Get-TMDeviceIdentity -SystemUuid "N/A" -BaseboardSerial "N/A" -Manufacturer "N/A" -Model "N/A" -StatePath $state
+    $ok = ($a.DeviceId -eq $b.DeviceId) -and $a.DeviceId.StartsWith("LOCAL:") -and (Test-Path $state)
+    Remove-Item $state -Force -ErrorAction SilentlyContinue
+    return $ok
+}
+
+Assert-Test -Name "Hardware fingerprint is deterministic when only serial exists" -TestBlock {
+    $a = Get-TMDeviceIdentity -SystemUuid "" -BaseboardSerial "ABC123" -Manufacturer "Dell" -Model "X"
+    $b = Get-TMDeviceIdentity -SystemUuid "" -BaseboardSerial "abc123 " -Manufacturer "Dell" -Model "x"
+    return ($a.DeviceId -eq $b.DeviceId -and $a.DeviceId.StartsWith("HW:") -and $a.DeviceId.Length -eq 67)
+}
+
+Write-Host "=========================================================" -ForegroundColor Cyan
+Write-Host " Results: $passed passed, $failed failed." -ForegroundColor $(if ($failed -eq 0) { "Green" } else { "Red" })
+Write-Host "=========================================================" -ForegroundColor Cyan
+if ($failed -gt 0) { exit 1 }
