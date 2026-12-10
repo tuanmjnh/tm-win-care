@@ -41,7 +41,7 @@ jobs:
       - name: Verify generated artifacts are current
         shell: pwsh
         run: |
-          git diff --exit-code -- dist get.ps1 "Windows & Office License Management (IT Inventory)"
+          git diff --ignore-cr-at-eol --exit-code -- dist get.ps1 "Windows & Office License Management (IT Inventory)"
 
       - name: Verify Windows PowerShell 5.1 parse compatibility
         shell: powershell
@@ -49,21 +49,23 @@ jobs:
           $failed = $false
 
           # Published .ps1 artifacts are served to `irm <url> | iex`; Windows PowerShell 5.1 treats a leading UTF-8 BOM
-          # as a command name and fails, so they must stay BOM-free (their .cmd twins are the direct-run path).
-          foreach ($artifact in @("dist/TM-WinCare-AIO.ps1", "dist/Check-License.ps1", "get.ps1")) {
+          # as a command name and fails. The .cmd twins read UTF-8 themselves, and a BOM breaks cmd.exe too.
+          foreach ($artifact in @("dist/TM-WinCare-AIO.ps1", "dist/Check-License.ps1", "get.ps1", "dist/TM-WinCare-AIO.cmd", "dist/Check-License.cmd")) {
             $bytes = [System.IO.File]::ReadAllBytes($artifact)
             if ($bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
-              Write-Host "[FAIL] $artifact starts with a UTF-8 BOM; 'irm <url> | iex' breaks under Windows PowerShell 5.1."
+              Write-Host "[FAIL] $artifact starts with a UTF-8 BOM; running it breaks under Windows PowerShell 5.1 / cmd.exe."
               $failed = $true
             }
           }
 
-          # dist/TM-WinCare-AIO.ps1 is not parsed here: its text is only safe for 5.1 when read as UTF-8, and it ships
-          # with the AIO.cmd twin for direct runs. Everything else must parse under the 5.1 grammar.
-          $scripts = @(Get-ChildItem -Recurse -Filter *.ps1 src, tests, scripts) + @(Get-Item "dist/Check-License.ps1")
+          # Parse the decoded UTF-8 string (not ParseFile, which decodes as ANSI in 5.1) so the text that gets
+          # `iex`-ed is exactly the text checked, for the artifacts as well as the repository scripts.
+          $scripts = @(Get-ChildItem -Recurse -Filter *.ps1 src, tests, scripts) +
+                     @(Get-Item "dist/TM-WinCare-AIO.ps1", "dist/Check-License.ps1")
           foreach ($script in $scripts) {
             $errors = $null
-            [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$null, [ref]$errors)
+            $text = [System.IO.File]::ReadAllText($script.FullName, [System.Text.Encoding]::UTF8)
+            [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
             if ($errors -and $errors.Count -gt 0) {
               Write-Host "[FAIL] $($script.FullName): $($errors.Count) parse error(s) under Windows PowerShell 5.1"
               $errors | Select-Object -First 3 | ForEach-Object {

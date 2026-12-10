@@ -6137,7 +6137,7 @@ function Show-BackupDetails {
 
 # === MAIN ENTRY POINT ===
 # TM-WinCare - Main Entry Point
-# TM-WinCare – Windows Optimization & Maintenance Toolkit v1.3
+# TM-WinCare – Windows Optimization & Maintenance Toolkit v1.3.0
 # Adheres to Section 4.1, 9, 10 of TM-WinCare-Architecture-v1.2.md
 
 # 1. Bootstrap Core & UI

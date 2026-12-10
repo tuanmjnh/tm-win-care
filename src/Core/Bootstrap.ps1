@@ -32,7 +32,7 @@ if (Test-Path $configPath) {
 } else {
     $global:TM_CONFIG = [PSCustomObject]@{
         name = "TM-WinCare"
-        version = "1.2.0"
+        version = "1.3.0"
         displayName = "TM Windows Support"
     }
 }
