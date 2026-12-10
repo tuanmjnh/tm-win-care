@@ -72,7 +72,7 @@ function Get-TMDeviceIdentity {
     )
 
     $parsedUuid = [guid]::Empty
-    if (-not (Test-PlaceholderIdentifier $SystemUuid) -and [guid]::TryParse($SystemUuid.Trim(), [ref]$parsedUuid)) {
+    if (-not (Test-PlaceholderIdentifier $SystemUuid) -and [guid]::TryParse($SystemUuid.Trim(), [ref]$parsedUuid) -and $parsedUuid -ne [guid]::Empty) {
         return [PSCustomObject]@{
             DeviceId = "UUID:" + $parsedUuid.ToString()
             Source   = "UUID"

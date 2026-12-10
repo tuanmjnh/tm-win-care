@@ -75,6 +75,11 @@ Assert-Test -Name "Hardware fingerprint is deterministic when only serial exists
     return ($a.DeviceId -eq $b.DeviceId -and $a.DeviceId.StartsWith("HW:") -and $a.DeviceId.Length -eq 67)
 }
 
+Assert-Test -Name "Braced all-zero GUID falls through to hardware fingerprint" -TestBlock {
+    $id = Get-TMDeviceIdentity -SystemUuid "{00000000-0000-0000-0000-000000000000}" -BaseboardSerial "ABC123" -Manufacturer "Dell" -Model "X"
+    return ($id.Source -eq "Hardware" -and $id.DeviceId.StartsWith("HW:"))
+}
+
 Write-Host "=========================================================" -ForegroundColor Cyan
 Write-Host " Results: $passed passed, $failed failed." -ForegroundColor $(if ($failed -eq 0) { "Green" } else { "Red" })
 Write-Host "=========================================================" -ForegroundColor Cyan
