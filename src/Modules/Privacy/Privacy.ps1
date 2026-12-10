@@ -1,4 +1,4 @@
-# TM-WinCare - Privacy, Notifications & Copilot Module
+﻿# TM-WinCare - Privacy, Notifications & Copilot Module
 # Adheres to Section 7C of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMPrivacyMenu {

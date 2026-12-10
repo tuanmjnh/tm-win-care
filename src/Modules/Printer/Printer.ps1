@@ -1,4 +1,4 @@
-# TM-WinCare - Printer Support Module
+﻿# TM-WinCare - Printer Support Module
 # Adheres to Section 4 & Section 5 of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMPrinterMenu {

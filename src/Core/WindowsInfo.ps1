@@ -1,4 +1,4 @@
-# TM-WinCare - Hardware & Windows OS Detection Engine
+﻿# TM-WinCare - Hardware & Windows OS Detection Engine
 # Adheres to Section 3.1 & Section 12 of TM-WinCare-Architecture-v1.2.md
 # No WMIC dependency; uses CIM & Native Registry
 

@@ -1,4 +1,4 @@
-# TM-WinCare - Windows & Microsoft Office Activation Module
+﻿# TM-WinCare - Windows & Microsoft Office Activation Module
 # Allows activating Windows and Office using genuine 25-character product keys
 # Adheres to Section 3.2 & Section 11 of TM-WinCare-Architecture-v1.2.md
 

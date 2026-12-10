@@ -1,4 +1,4 @@
-# TM-WinCare - Windows Update Manager
+﻿# TM-WinCare - Windows Update Manager
 # Read-only state inspection, central-management detection, policy plans and the
 # audited apply/verify/restore flows. Plans only disable services/tasks or write
 # policy values; they never delete files.

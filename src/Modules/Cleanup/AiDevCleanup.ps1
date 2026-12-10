@@ -1,4 +1,4 @@
-# TM-WinCare - AI & Developer Cleanup Module
+﻿# TM-WinCare - AI & Developer Cleanup Module
 # Adheres to Section 7B of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMAiDevCleanupMenu {

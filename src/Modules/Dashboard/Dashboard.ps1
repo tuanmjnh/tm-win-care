@@ -1,4 +1,4 @@
-# TM-WinCare - Dashboard & System Health Information
+﻿# TM-WinCare - Dashboard & System Health Information
 # Adheres to Section 3.1 of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMDashboard {

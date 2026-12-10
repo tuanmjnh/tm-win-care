@@ -1,4 +1,4 @@
-# TM-WinCare - Unit Tests for Licensing Modules
+﻿# TM-WinCare - Unit Tests for Licensing Modules
 # Adheres to Section 15 of TM-WinCare-Architecture-v1.2.md
 
 $testRoot = $PSScriptRoot

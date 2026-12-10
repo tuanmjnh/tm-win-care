@@ -1,4 +1,4 @@
-# TM-WinCare - Centralized Error Handling
+﻿# TM-WinCare - Centralized Error Handling
 # Adheres to Section 11 & Section 17 of TM-WinCare-Architecture-v1.2.md
 
 function Handle-TMException {

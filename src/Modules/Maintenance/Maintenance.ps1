@@ -1,4 +1,4 @@
-# TM-WinCare - Disk & System Maintenance Module
+﻿# TM-WinCare - Disk & System Maintenance Module
 # Adheres to Section 3.5 of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMMaintenanceMenu {

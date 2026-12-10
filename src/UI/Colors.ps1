@@ -1,4 +1,4 @@
-# TM-WinCare - UI Colors & Visual Formatting
+﻿# TM-WinCare - UI Colors & Visual Formatting
 # Compatible with Windows PowerShell 5.1 & PowerShell 7
 
 function Write-Header {

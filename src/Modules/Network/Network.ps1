@@ -1,4 +1,4 @@
-# TM-WinCare - Network & LAN Support Module
+﻿# TM-WinCare - Network & LAN Support Module
 # Adheres to Section 6 of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMNetworkMenu {

@@ -1,4 +1,4 @@
-# TM-WinCare - License and IT Inventory Tool
+﻿# TM-WinCare - License and IT Inventory Tool
 # Displays the licensing inventory built by LicenseModel.ps1 and exports / syncs it.
 # The model owns decoding and masking; this file is UI plus the two cloud endpoints.
 

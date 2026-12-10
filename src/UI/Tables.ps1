@@ -1,4 +1,4 @@
-# TM-WinCare - UI Tables and Property Grid formatting
+﻿# TM-WinCare - UI Tables and Property Grid formatting
 # Compatible with PowerShell 5.1 & PowerShell 7
 
 function Show-PropertyGrid {

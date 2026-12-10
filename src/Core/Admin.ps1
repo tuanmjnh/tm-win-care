@@ -1,4 +1,4 @@
-# TM-WinCare - Elevation & Admin Check
+﻿# TM-WinCare - Elevation & Admin Check
 # Adheres to Section 13 of TM-WinCare-Architecture-v1.2.md
 
 function Test-IsAdmin {

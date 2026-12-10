@@ -1,4 +1,4 @@
-# TM-WinCare - Licensing Data Model
+﻿# TM-WinCare - Licensing Data Model
 # Pure-data helpers for product-key decoding, masking, device identity and Office licenses.
 # No UI, no external module dependencies: safe to concatenate into a single-file bundle.
 
