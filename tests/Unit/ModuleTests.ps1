@@ -101,12 +101,15 @@ Assert-ModuleTest -Name "Verify Windows & Office Activation Handlers" -TestBlock
 
 Assert-ModuleTest -Name "Office removal refuses ambiguous suffix" -TestBlock {
     $m = Resolve-OfficeKeyMatch -PartialKey "ABCDE" -Candidates @("BBBBB-CCCCC-DDDDD-FFFFF-ABCDE","GGGGG-HHHHH-JJJJJ-KKKKK-ABCDE")
-    return ($m.Status -eq "Ambiguous" -and (Get-Command "Invoke-UninstallOfficeKey" -ErrorAction SilentlyContinue))
+    $body = Get-Content (Join-Path $srcRoot "Modules/PostInstall/Activation.ps1") -Raw
+    $guardIndex = $body.IndexOf('$suffixCounts[$suffix] -gt 1')
+    $unpkeyIndex = $body.IndexOf('"/unpkey:$suffix"')
+    return ($m.Status -eq "Ambiguous" -and $guardIndex -ge 0 -and $unpkeyIndex -ge 0 -and $guardIndex -lt $unpkeyIndex -and (Get-Command "Invoke-UninstallOfficeKey" -ErrorAction SilentlyContinue))
 }
 
 Assert-ModuleTest -Name "Windows removal performs post-command verification" -TestBlock {
     $body = Get-Content (Join-Path $srcRoot "Modules/PostInstall/Activation.ps1") -Raw
-    return ($body -match "Verify-WindowsUninstall" -and (Get-Command "Verify-WindowsUninstall" -ErrorAction SilentlyContinue))
+    return ($body -match 'if\s*\(\s*-not\s*\(Verify-WindowsUninstall\)\s*\)' -and (Get-Command "Verify-WindowsUninstall" -ErrorAction SilentlyContinue))
 }
 
 # 8. Test Full System Auto Optimize Function Availability

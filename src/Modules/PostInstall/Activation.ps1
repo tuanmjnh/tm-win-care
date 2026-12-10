@@ -380,7 +380,7 @@ function Invoke-UninstallOfficeKey {
     $records = Get-TMOfficeLicenseRecords -OsppPath $ospp
     $recordCount = @($records).Count
     if ($recordCount -eq 0) {
-        Write-ErrorMessage "Could not read any Office licence records from ospp.vbs."
+        Write-InfoMessage "No installed Office product keys detected; there is nothing to remove."
         Pause-Screen
         return $false
     }
@@ -434,40 +434,46 @@ function Invoke-UninstallOfficeKey {
         return $false
     }
 
-    $unpResult = & cscript.exe //nologo $ospp "/unpkey:$suffix" 2>&1
-    $unpText = ($unpResult | Out-String).Trim()
-    Write-Host $unpText -ForegroundColor White
-    if ($unpText -notmatch '<Product key uninstallation successful>') {
-        Write-ErrorMessage "ospp did not confirm a successful uninstallation for suffix '$suffix'."
-        Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "ospp /unpkey:$suffix did not confirm success"
-        Pause-Screen
-        return $false
-    }
-
-    # Trust the licensing store, not the command's own success message.
-    if (-not (Test-Path -LiteralPath $ospp)) {
-        Write-ErrorMessage "ospp.vbs is no longer available; removal cannot be verified."
-        Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "ospp.vbs missing during verification"
-        Pause-Screen
-        return $false
-    }
-    $after = Get-TMOfficeLicenseRecords -OsppPath $ospp
-    $stillPresent = @($after | Where-Object { ([string]$_.OfficePartialProductKey).Trim().ToUpperInvariant() -eq $suffix })
-    if ($stillPresent.Count -gt 0) {
-        Write-ErrorMessage "Verification failed: an Office key ending in '$suffix' is still installed."
-        Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "Suffix $suffix still present after /unpkey"
-        Pause-Screen
-        return $false
-    }
-    if (@($after).Count -eq 0) {
-        # An empty re-read is only proof when the store itself says it holds no keys.
-        $probe = ((& cscript.exe //nologo $ospp /dstatus 2>&1) | Out-String)
-        if ($probe -notmatch 'No installed product keys') {
-            Write-ErrorMessage "Could not re-read Office licence records; removal cannot be verified."
-            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "Licence store unreadable during verification"
+    try {
+        $unpResult = & cscript.exe //nologo $ospp "/unpkey:$suffix" 2>&1
+        $unpText = ($unpResult | Out-String).Trim()
+        Write-Host $unpText -ForegroundColor White
+        if ($unpText -notmatch '<Product key uninstallation successful>') {
+            Write-ErrorMessage "ospp did not confirm a successful uninstallation for suffix '$suffix'."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "ospp /unpkey:$suffix did not confirm success"
             Pause-Screen
             return $false
         }
+
+        # Trust the licensing store, not the command's own success message.
+        if (-not (Test-Path -LiteralPath $ospp)) {
+            Write-ErrorMessage "ospp.vbs is no longer available; removal cannot be verified."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "ospp.vbs missing during verification"
+            Pause-Screen
+            return $false
+        }
+        $after = Get-TMOfficeLicenseRecords -OsppPath $ospp
+        $stillPresent = @($after | Where-Object { ([string]$_.OfficePartialProductKey).Trim().ToUpperInvariant() -eq $suffix })
+        if ($stillPresent.Count -gt 0) {
+            Write-ErrorMessage "Verification failed: an Office key ending in '$suffix' is still installed."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "Suffix $suffix still present after /unpkey"
+            Pause-Screen
+            return $false
+        }
+        if (@($after).Count -eq 0) {
+            # An empty re-read is only proof when the store itself says it holds no keys.
+            $probe = ((& cscript.exe //nologo $ospp /dstatus 2>&1) | Out-String)
+            if ($probe -notmatch 'No installed product keys') {
+                Write-ErrorMessage "Could not re-read Office licence records; removal cannot be verified."
+                Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "Licence store unreadable during verification"
+                Pause-Screen
+                return $false
+            }
+        }
+    } catch {
+        Handle-TMException -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Exception $_.Exception
+        Pause-Screen
+        return $false
     }
 
     Write-Success "Verified: no installed Office key ends in '$suffix'."
@@ -483,6 +489,7 @@ function Verify-WindowsUninstall {
     #>
     try {
         $licenses = @(Get-CimInstance -ClassName SoftwareLicensingProduct -Filter "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f'" -ErrorAction Stop)
+        if ($licenses.Count -eq 0) { return $false }
         foreach ($license in $licenses) {
             if ($null -eq $license) { continue }
             if (-not [string]::IsNullOrWhiteSpace([string]$license.PartialProductKey)) { return $false }
@@ -564,7 +571,7 @@ function Invoke-UninstallWindowsKey {
     Write-Success "Verified: Windows no longer reports an installed partial product key."
     Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key and its registry copy were removed."
     Write-WarningMessage "Restart Windows to finish clearing the activation state."
-    Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled, registry copy cleared, verification passed"
+    Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled, registry clear requested, verification passed"
     Pause-Screen
     return $true
 }
