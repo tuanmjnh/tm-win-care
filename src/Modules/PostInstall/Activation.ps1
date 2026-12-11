@@ -1,4 +1,4 @@
-# TM-WinCare - Windows & Microsoft Office Activation Module
+﻿# TM-WinCare - Windows & Microsoft Office Activation Module
 # Allows activating Windows and Office using genuine 25-character product keys
 # Adheres to Section 3.2 & Section 11 of TM-WinCare-Architecture-v1.2.md
 
@@ -366,7 +366,7 @@ function Show-OfficeActivationDetailedStatus {
 function Invoke-UninstallOfficeKey {
     if (-not (Assert-Admin "uninstall Office product key")) {
         Pause-Screen
-        return
+        return $false
     }
 
     Write-SubHeader "UNINSTALL OBSOLETE OFFICE PRODUCT KEY (/unpkey)"
@@ -374,73 +374,206 @@ function Invoke-UninstallOfficeKey {
     if (-not $ospp) {
         Write-ErrorMessage "Microsoft Office ospp.vbs not found."
         Pause-Screen
-        return
+        return $false
     }
 
-    Write-InfoMessage "Existing installed Office keys (/dstatus):"
-    $statusLines = & cscript.exe //nologo $ospp /dstatus 2>&1
-    $keysFound = @()
-    foreach ($line in $statusLines) {
-        if ($line -match "Last 5 characters of installed product key:\s+([A-Z0-9]{5})") {
-            $keysFound += $matches[1]
-            Write-Host "   Found Key Suffix: $($matches[1])" -ForegroundColor Cyan
-        }
-    }
-
-    if ($keysFound.Count -eq 0) {
-        Write-InfoMessage "No partial Office keys detected in licensing store."
+    $records = Get-TMOfficeLicenseRecords -OsppPath $ospp
+    $recordCount = @($records).Count
+    if ($recordCount -eq 0) {
+        Write-InfoMessage "No installed Office product keys detected; there is nothing to remove."
         Pause-Screen
-        return
+        return $false
     }
 
-    Write-Host "`nEnter the LAST 5 CHARACTERS of the Office key to remove (e.g. $($keysFound[0])): " -ForegroundColor Cyan -NoNewline
-    $last5 = Read-Host
-    $last5 = ($last5.Trim().ToUpper() -replace '[^A-Z0-9]', '')
-    if ($last5.Length -ne 5) {
-        Write-ErrorMessage "Invalid input. Must be exactly the last 5 characters of the product key."
+    # /unpkey accepts only the last five characters, so a duplicated suffix is not safe to remove.
+    $suffixCounts = @{}
+    foreach ($record in $records) {
+        $recordSuffix = ([string]$record.OfficePartialProductKey).Trim().ToUpperInvariant()
+        if ($recordSuffix) { $suffixCounts[$recordSuffix] = 1 + [int]$suffixCounts[$recordSuffix] }
+    }
+
+    Write-InfoMessage "Installed Office product keys:"
+    for ($i = 0; $i -lt $recordCount; $i++) {
+        $record = $records[$i]
+        $recordSuffix = ([string]$record.OfficePartialProductKey).Trim().ToUpperInvariant()
+        $suffixLabel = if ($recordSuffix) { $recordSuffix } else { '(none)' }
+        if ($recordSuffix -and $suffixCounts[$recordSuffix] -gt 1) { $suffixLabel += ' [AMBIGUOUS]' }
+        Write-Host ("   [{0}] {1}" -f ($i + 1), $record.OfficeLicenseName) -ForegroundColor Cyan
+        Write-Host ("       SKU: {0} | Status: {1} | Suffix: {2}" -f $record.OfficeSkuId, $record.OfficeLicenseStatus, $suffixLabel)
+    }
+
+    Write-Host "`nEnter the number of the Office key to remove: " -ForegroundColor Cyan -NoNewline
+    $selection = ([string](Read-Host)).Trim()
+    $index = 0
+    if (-not [int]::TryParse($selection, [ref]$index) -or $index -lt 1 -or $index -gt $recordCount) {
+        Write-ErrorMessage "Invalid selection. Enter a number between 1 and $recordCount."
         Pause-Screen
-        return
+        return $false
     }
 
-    $confirmed = Confirm-Action -TaskName "Uninstall Office Key" -ImpactDescription "Remove product key ending in '$last5' from Office licensing store." -RiskLevel "medium"
-    if ($confirmed) {
-        try {
-            $unpResult = & cscript.exe //nologo $ospp /unpkey:$last5 2>&1
-            Write-Host ($unpResult | Out-String).Trim() -ForegroundColor White
-            Write-Success "Key ending in '$last5' uninstalled from Office."
-            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Success" -Message "Removed key suffix $last5"
-        } catch {
-            Handle-TMException -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Exception $_.Exception
-        }
+    $selected = $records[$index - 1]
+    $suffix = ([string]$selected.OfficePartialProductKey).Trim().ToUpperInvariant()
+    if (-not $suffix) {
+        Write-ErrorMessage "This record has no readable product-key suffix; it cannot be removed by suffix."
+        Pause-Screen
+        return $false
     }
+    if ($suffixCounts[$suffix] -gt 1) {
+        Write-ErrorMessage "The suffix '$suffix' is shared by $($suffixCounts[$suffix]) Office licences."
+        Write-WarningMessage "ospp /unpkey targets only the last five characters, so Windows cannot tell these keys apart."
+        Write-SkipMessage "Refusing to remove: the wrong licence could be uninstalled."
+        Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Skipped" -Message "Refused ambiguous suffix $suffix"
+        Pause-Screen
+        return $false
+    }
+
+    $confirmed = Confirm-Action -TaskName "Uninstall Office Key" -ImpactDescription "Remove the Office product key ending in '$suffix' ($($selected.OfficeLicenseName)). Reactivation later needs the full key." -RiskLevel "high"
+    if (-not $confirmed) {
+        Write-InfoMessage "Cancelled; no key was removed."
+        Pause-Screen
+        return $false
+    }
+
+    try {
+        $unpResult = & cscript.exe //nologo $ospp "/unpkey:$suffix" 2>&1
+        $unpText = ($unpResult | Out-String).Trim()
+        Write-Host $unpText -ForegroundColor White
+        if ($unpText -notmatch '<Product key uninstallation successful>') {
+            Write-ErrorMessage "ospp did not confirm a successful uninstallation for suffix '$suffix'."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "ospp /unpkey:$suffix did not confirm success"
+            Pause-Screen
+            return $false
+        }
+
+        # Trust the licensing store, not the command's own success message.
+        if (-not (Test-Path -LiteralPath $ospp)) {
+            Write-ErrorMessage "ospp.vbs is no longer available; removal cannot be verified."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "ospp.vbs missing during verification"
+            Pause-Screen
+            return $false
+        }
+        $after = Get-TMOfficeLicenseRecords -OsppPath $ospp
+        $stillPresent = @($after | Where-Object { ([string]$_.OfficePartialProductKey).Trim().ToUpperInvariant() -eq $suffix })
+        if ($stillPresent.Count -gt 0) {
+            Write-ErrorMessage "Verification failed: an Office key ending in '$suffix' is still installed."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "Suffix $suffix still present after /unpkey"
+            Pause-Screen
+            return $false
+        }
+        if (@($after).Count -eq 0) {
+            # An empty re-read is only proof when the store itself says it holds no keys.
+            $probe = ((& cscript.exe //nologo $ospp /dstatus 2>&1) | Out-String)
+            if ($probe -notmatch 'No installed product keys') {
+                Write-ErrorMessage "Could not re-read Office licence records; removal cannot be verified."
+                Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "Licence store unreadable during verification"
+                Pause-Screen
+                return $false
+            }
+        }
+    } catch {
+        Handle-TMException -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Exception $_.Exception
+        Pause-Screen
+        return $false
+    }
+
+    Write-Success "Verified: no installed Office key ends in '$suffix'."
+    Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Success" -Message "Removed and verified key suffix $suffix"
     Pause-Screen
+    return $true
+}
+
+function Verify-WindowsUninstall {
+    <#
+    .SYNOPSIS
+        Returns $true only when no Windows licence record keeps a partial key or an activated state.
+    #>
+    try {
+        $licenses = @(Get-CimInstance -ClassName SoftwareLicensingProduct -Filter "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f'" -ErrorAction Stop)
+        if ($licenses.Count -eq 0) { return $false }
+        foreach ($license in $licenses) {
+            if ($null -eq $license) { continue }
+            if (-not [string]::IsNullOrWhiteSpace([string]$license.PartialProductKey)) { return $false }
+            if ($null -ne $license.LicenseStatus -and [int]$license.LicenseStatus -eq 1) { return $false }
+        }
+        return $true
+    } catch {
+        return $false
+    }
 }
 
 function Invoke-UninstallWindowsKey {
     if (-not (Assert-Admin "uninstall Windows product key")) {
         Pause-Screen
-        return
+        return $false
     }
 
     Write-SubHeader "UNINSTALL WINDOWS PRODUCT KEY (slmgr.vbs /upk & /cpky)"
-    Write-WarningMessage "This will uninstall the currently installed Windows product key and clear it from the registry."
+    Write-WarningMessage "This removes the installed Windows key and clears it from the registry (/cpky)."
 
-    $confirmed = Confirm-Action -TaskName "Uninstall Windows Key" -ImpactDescription "Remove Windows product key (/upk) and clear from registry (/cpky). Windows will revert to unactivated/notification state." -RiskLevel "high" -RequiresKeyword $true
-    if ($confirmed) {
-        try {
-            $upkResult = & cscript.exe //nologo "$env:SystemRoot\System32\slmgr.vbs" /upk 2>&1
-            Write-Host ($upkResult | Out-String).Trim() -ForegroundColor White
+    $snapshot = $null
+    try { $snapshot = Get-TMInventorySnapshot } catch { $snapshot = $null }
+    $windows = if ($snapshot) { $snapshot.Windows } else { $null }
+    $candidates = if ($snapshot) { @($snapshot.WindowsKeys) } else { @() }
 
-            $cpkyResult = & cscript.exe //nologo "$env:SystemRoot\System32\slmgr.vbs" /cpky 2>&1
-            Write-Host ($cpkyResult | Out-String).Trim() -ForegroundColor White
-
-            Write-Success "Windows product key uninstalled and cleared from registry."
-            Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled and cleared"
-        } catch {
-            Handle-TMException -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Exception $_.Exception
-        }
+    $edition = 'not available'
+    $licenseStatus = 'not available'
+    $partialKey = 'none'
+    if ($windows) {
+        if ($windows.ProductName) { $edition = [string]$windows.ProductName }
+        if ($windows.LicenseStatusText) { $licenseStatus = [string]$windows.LicenseStatusText }
+        if ($windows.PartialProductKey) { $partialKey = [string]$windows.PartialProductKey }
+    } else {
+        Write-WarningMessage "Could not read the current Windows licence details."
     }
+
+    Write-Host "`nCurrent Windows licence:" -ForegroundColor Cyan
+    Write-Host ("   Edition      : {0}" -f $edition)
+    Write-Host ("   Status       : {0}" -f $licenseStatus)
+    Write-Host ("   Partial key  : {0}" -f $partialKey)
+
+    Write-Host "`nKey candidates:" -ForegroundColor Cyan
+    if ($candidates.Count -eq 0) {
+        Write-Host "   (none detected)"
+    }
+    foreach ($candidate in $candidates) {
+        $candidateProduct = if ($candidate.ProductName) { [string]$candidate.ProductName } else { 'unknown product' }
+        $candidatePartial = if ($candidate.PartialProductKey) { [string]$candidate.PartialProductKey } else { 'unknown' }
+        Write-Host ("   [{0}] {1} | partial: {2} | key: {3}" -f $candidate.KeySource, $candidateProduct, $candidatePartial, (Mask-ProductKey -Key ([string]$candidate.FullKey)))
+    }
+    Write-InfoMessage "A firmware (OA3) OEM key and a digital entitlement both survive /upk; only the installed key and its registry copy are removed."
+
+    $confirmed = Confirm-Action -TaskName "Uninstall Windows Key" -ImpactDescription "Remove the installed Windows product key (/upk) and clear it from the registry (/cpky). Windows reverts to an unactivated/notification state; a firmware OEM key or digital entitlement is not erased." -RiskLevel "high"
+    if (-not $confirmed) {
+        Write-InfoMessage "Cancelled; no key was removed."
+        Pause-Screen
+        return $false
+    }
+
+    $slmgr = Join-Path $env:SystemRoot "System32\slmgr.vbs"
+    try {
+        $upkOutput = (& cscript.exe //nologo $slmgr /upk 2>&1 | Out-String).Trim()
+        Write-Host $upkOutput -ForegroundColor White
+        $cpkyOutput = (& cscript.exe //nologo $slmgr /cpky 2>&1 | Out-String).Trim()
+        Write-Host $cpkyOutput -ForegroundColor White
+    } catch {
+        Handle-TMException -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Exception $_.Exception
+        Pause-Screen
+        return $false
+    }
+
+    if (-not (Verify-WindowsUninstall)) {
+        Write-ErrorMessage "Verification failed: a Windows partial key or an activated licence is still reported."
+        Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Failed" -Message "Post-/upk verification found a remaining partial key or activated licence"
+        Pause-Screen
+        return $false
+    }
+
+    Write-Success "Verified: Windows no longer reports an installed partial product key."
+    Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key was removed."
+    Write-WarningMessage "Restart Windows to finish clearing the activation state."
+    Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled, registry clear requested, verification passed"
     Pause-Screen
+    return $true
 }
 
 function Show-TMActivationMenu {
@@ -449,8 +582,8 @@ function Show-TMActivationMenu {
         @{ Label = "Activate Microsoft Office with 25-character Product Key (ospp.vbs /act)"; Action = { Invoke-OfficeKeyActivation } },
         @{ Label = "View Detailed Windows Activation Status (slmgr /dli, /xpr)"; Action = { Show-WindowsActivationDetailedStatus } },
         @{ Label = "View Detailed Office Activation Status (ospp.vbs /dstatus)"; Action = { Show-OfficeActivationDetailedStatus } },
-        @{ Label = "Uninstall Obsolete Office Key Fragment (ospp.vbs /unpkey)"; Action = { Invoke-UninstallOfficeKey } },
-        @{ Label = "Uninstall Current Windows Product Key (slmgr /upk, /cpky)"; Action = { Invoke-UninstallWindowsKey } },
+        @{ Label = "Uninstall Obsolete Office Key Fragment (ospp.vbs /unpkey)"; Action = { [void](Invoke-UninstallOfficeKey) } },
+        @{ Label = "Uninstall Current Windows Product Key (slmgr /upk, /cpky)"; Action = { [void](Invoke-UninstallWindowsKey) } },
         @{ Label = "Windows & Office License Inventory Tool (Full Keys & Cloud Sync)"; Action = { Invoke-LicenseInventoryCheck } },
         @{ Label = "Open Windows Activation Settings GUI (ms-settings:activation)"; Action = { Start-Process "ms-settings:activation" } }
     )

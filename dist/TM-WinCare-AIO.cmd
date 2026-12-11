@@ -32,7 +32,7 @@ endlocal
 exit /b
 : end batch / begin powershell #>
 #_POWERSHELL_START_#
-# TM-WinCare - Windows Optimization and Maintenance Toolkit v1.2.0
+# TM-WinCare - Windows Optimization and Maintenance Toolkit v1.3.0
 try { & chcp.com 65001 | Out-Null } catch {}
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::InputEncoding  = [System.Text.Encoding]::UTF8
@@ -42,7 +42,7 @@ $global:TM_CONFIG = @'
 {
   "name": "TM-WinCare",
   "displayName": "TM Windows Support Toolkit",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "releaseDate": "2026-11-18",
   "defaultLocale": "en-US",
   "supportedOS": ["10", "11"],
@@ -66,6 +66,7 @@ $global:TM_CONFIG = @'
     "postInstall": true,
     "optimization": true,
     "maintenance": true,
+    "windowsUpdate": true,
     "repair": true,
     "network": true,
     "printer": true,
@@ -870,6 +871,10 @@ function Request-Elevation {
     if (Test-IsAdmin) { return $true }
 
     Write-WarningMessage "Administrator elevation required to $Reason."
+    if (-not $PSScriptRoot) {
+        Write-InfoMessage "Save TM-WinCare to a folder and run TM-WinCare-AIO.cmd as Administrator."
+        return $false
+    }
     Write-Host " Would you like to restart in an elevated Administrator session? (Y/N): " -ForegroundColor Cyan -NoNewline
     $ans = Read-Host
     if ($ans.Trim().ToUpper() -eq "Y") {
@@ -1065,10 +1070,12 @@ function New-TMBackupSession {
         taskId = $TaskId
         description = $Description
         createdAt = (Get-Date).ToString("o")
+        osBuild = [System.Environment]::OSVersion.Version.ToString()
         machine = [System.Environment]::MachineName
         user = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName)"
         registry = @()
         services = @()
+        tasks = @()
     }
 
     return [PSCustomObject]@{
@@ -1134,6 +1141,30 @@ function Backup-ServiceState {
         return $true
     } catch {
         Write-ErrorMessage "Unable to backup service state for $ServiceName : $($_.Exception.Message)"
+        return $false
+    }
+}
+
+function Backup-ScheduledTaskState {
+    param (
+        [PSCustomObject]$Session,
+        [string]$TaskPath,
+        [string]$TaskName
+    )
+    try {
+        $task = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop
+        $Session.Manifest.tasks += [ordered]@{
+            path = $TaskPath
+            name = $TaskName
+            enabled = [bool]$task.Settings.Enabled
+        }
+        return $true
+    } catch {
+        $stillExists = $null
+        try { $stillExists = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue } catch {}
+        if ($stillExists) {
+            Write-ErrorMessage "Unable to backup task state for $TaskPath$TaskName : $($_.Exception.Message)"
+        }
         return $false
     }
 }
@@ -1236,6 +1267,23 @@ function Invoke-TMRollback {
                     Write-Success "Restored service: $($svc.name)"
                 } catch {
                     Write-ErrorMessage "Unable to restore service $($svc.name): $($_.Exception.Message)"
+                }
+            }
+        }
+
+        # 3. Rollback Scheduled Tasks
+        if ($manifest.tasks) {
+            foreach ($task in $manifest.tasks) {
+                Write-InfoMessage "Restoring Scheduled Task: $($task.path)$($task.name) -> Enabled=$($task.enabled)"
+                try {
+                    if ($task.enabled) {
+                        Enable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction Stop | Out-Null
+                    } else {
+                        Disable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction Stop | Out-Null
+                    }
+                    Write-Success "Restored scheduled task: $($task.name)"
+                } catch {
+                    Write-ErrorMessage "Unable to restore scheduled task $($task.name): $($_.Exception.Message)"
                 }
             }
         }
@@ -1394,7 +1442,7 @@ function Show-TMDashboard {
 
 function Export-TMDashboardText {
     param ([System.Collections.IDictionary]$Properties)
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "SystemReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
@@ -1416,7 +1464,7 @@ function Export-TMDashboardText {
 
 function Export-TMDashboardJson {
     param ([System.Collections.IDictionary]$Properties)
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "SystemReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".json"
     $fullPath = Join-Path $reportDir $filename
 
@@ -1430,6 +1478,775 @@ function Export-TMDashboardJson {
     Write-Success "Report exported to file: $fullPath"
     Write-TMLog -TaskId "REPORT_JSON" -TaskName "Export System Report JSON" -Status "Success" -Message "Exported $filename"
     Pause-Screen
+}
+
+
+# === SOURCE: src/Modules/Licensing/LicenseModel.ps1 ===
+# TM-WinCare - Licensing Data Model
+# Pure-data helpers for product-key decoding, masking, device identity and Office licenses.
+# No UI, no external module dependencies: safe to concatenate into a single-file bundle.
+
+function ConvertFrom-DigitalProductId {
+    param (
+        [byte[]]$DigitalProductId
+    )
+    if ($null -eq $DigitalProductId -or $DigitalProductId.Length -lt 67) { return $null }
+    try {
+        $bin = $DigitalProductId.Clone()
+        $chars = "BCDFGHJKMPQRTVWXY2346789"
+        $isWin8OrNewer = ([math]::Truncate($bin[66] / 6) -band 1)
+        $bin[66] = ($bin[66] -band 0xF7) -bor (($isWin8OrNewer -band 2) * 4)
+
+        $keyOutput = ""
+        $last = 0
+        for ($i = 24; $i -ge 0; $i--) {
+            $cur = 0
+            for ($j = 14; $j -ge 0; $j--) {
+                $cur = $cur * 256
+                $cur = $bin[$j + 52] + $cur
+                $bin[$j + 52] = [math]::Truncate($cur / 24)
+                $cur = $cur % 24
+            }
+            $keyOutput = $chars[$cur] + $keyOutput
+            $last = $cur
+        }
+
+        if ($isWin8OrNewer -eq 1) {
+            $keypart1 = $keyOutput.Substring(1, $last)
+            $keypart2 = $keyOutput.Substring($last + 1, $keyOutput.Length - ($last + 1))
+            $keyOutput = $keypart1 + "N" + $keypart2
+        }
+
+        return ($keyOutput -replace '(.{5})', '$1-').TrimEnd('-')
+    } catch {
+        return $null
+    }
+}
+
+function Mask-ProductKey {
+    param (
+        [string]$Key
+    )
+    if ([string]::IsNullOrWhiteSpace($Key)) { return "" }
+    $trimmed = $Key.Trim()
+    $tail = if ($trimmed.Length -ge 5) { $trimmed.Substring($trimmed.Length - 5) } else { $trimmed }
+    return "*****-*****-*****-*****-$tail"
+}
+
+function Test-PlaceholderIdentifier {
+    param (
+        [string]$Value
+    )
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $true }
+    $normalized = $Value.Trim().ToUpperInvariant()
+    $placeholders = @("N/A", "NA", "UNKNOWN", "NONE", "DEFAULT STRING", "TO BE FILLED BY O.E.M.")
+    if ($placeholders -contains $normalized) { return $true }
+    # All-zero GUID or all-zero string, with or without separators.
+    if ($normalized -match '^0{8}-0{4}-0{4}-0{4}-0{12}$' -or $normalized -match '^0+$') { return $true }
+    return $false
+}
+
+function Get-TMDeviceIdentity {
+    param (
+        [string]$SystemUuid,
+        [string]$BaseboardSerial,
+        [string]$Manufacturer,
+        [string]$Model,
+        [string]$StatePath
+    )
+
+    $parsedUuid = [guid]::Empty
+    if (-not (Test-PlaceholderIdentifier $SystemUuid) -and [guid]::TryParse($SystemUuid.Trim(), [ref]$parsedUuid) -and $parsedUuid -ne [guid]::Empty) {
+        return [PSCustomObject]@{
+            DeviceId = "UUID:" + $parsedUuid.ToString()
+            Source   = "UUID"
+        }
+    }
+
+    # The serial is the only hardware field unique per machine.
+    if (-not (Test-PlaceholderIdentifier $BaseboardSerial)) {
+        $fingerprint = @($BaseboardSerial, $Manufacturer, $Model) | ForEach-Object {
+            if ($null -ne $_) { $_.Trim().ToLowerInvariant() } else { "" }
+        }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $hashBytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes(($fingerprint -join "|")))
+        } finally {
+            $sha.Dispose()
+        }
+        $hex = [System.BitConverter]::ToString($hashBytes).Replace("-", "").ToLowerInvariant()
+        return [PSCustomObject]@{
+            DeviceId = "HW:$hex"
+            Source   = "Hardware"
+        }
+    }
+
+    $candidates = if ($StatePath) {
+        @($StatePath)
+    } else {
+        @(
+            (Join-Path $env:ProgramData "TM-WinCare\device-id.json"),
+            # shortcut: ProgramData fallback to LOCALAPPDATA, upgrade if per-machine identity is required
+            (Join-Path $env:LOCALAPPDATA "TM-WinCare\device-id.json")
+        )
+    }
+
+    $deviceId = $null
+    foreach ($path in $candidates) {
+        if (Test-Path -LiteralPath $path) {
+            try {
+                $stored = (Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json).DeviceId
+                if ($stored -is [string] -and $stored -match '^LOCAL:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') {
+                    $deviceId = $stored.ToLowerInvariant()
+                }
+            } catch {
+                $deviceId = $null
+            }
+        }
+        if (-not $deviceId) {
+            $deviceId = "LOCAL:" + [guid]::NewGuid().ToString()
+            try {
+                $dir = Split-Path -Parent $path
+                if (-not (Test-Path -LiteralPath $dir)) {
+                    New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null
+                }
+                @{ DeviceId = $deviceId } | ConvertTo-Json -Compress | Set-Content -LiteralPath $path -Encoding ASCII -ErrorAction Stop
+            } catch {
+                $deviceId = $null
+            }
+        }
+        if ($deviceId) { break }
+    }
+
+    return [PSCustomObject]@{
+        DeviceId = $deviceId
+        Source   = "Local"
+    }
+}
+
+function ConvertFrom-OsppStatus {
+    param (
+        [string[]]$Text
+    )
+
+    $fieldMap = [ordered]@{
+        'LICENSE NAME'                               = 'OfficeLicenseName'
+        'LICENSE DESCRIPTION'                        = 'OfficeLicenseDescription'
+        'LICENSE STATUS'                             = 'OfficeLicenseStatus'
+        'ERROR CODE'                                 = 'OfficeErrorCode'
+        'LAST 5 CHARACTERS OF INSTALLED PRODUCT KEY' = 'OfficePartialProductKey'
+        'SKU ID'                                     = 'OfficeSkuId'
+    }
+
+    $records = @()
+    $current = $null
+
+    foreach ($chunk in $Text) {
+        if ($null -eq $chunk) { continue }
+        foreach ($line in ($chunk -split "`r?`n")) {
+            $colon = $line.IndexOf(':')
+            if ($colon -lt 1) { continue }
+            $label = $line.Substring(0, $colon).Trim().ToUpperInvariant()
+            if (-not $fieldMap.Contains($label)) { continue }
+            $value = $line.Substring($colon + 1).Trim()
+
+            if ($label -eq 'LICENSE NAME') {
+                $current = [PSCustomObject][ordered]@{
+                    OfficeLicenseName        = ''
+                    OfficeLicenseDescription = ''
+                    OfficeLicenseStatus      = ''
+                    OfficeErrorCode          = ''
+                    OfficePartialProductKey  = ''
+                    OfficeSkuId              = ''
+                }
+                $records += $current
+            }
+            if ($null -eq $current) { continue }
+            $current.($fieldMap[$label]) = $value
+        }
+    }
+
+    return $records
+}
+
+function Resolve-OfficeKeyMatch {
+    param (
+        [string]$PartialKey,
+        [string[]]$Candidates
+    )
+
+    $suffix = if ($null -eq $PartialKey) { '' } else { $PartialKey.Trim().ToUpperInvariant() }
+    # Only the last five characters of a product key are ever published by ospp.
+    if ($suffix.Length -gt 5) { $suffix = $suffix.Substring($suffix.Length - 5) }
+
+    if ($null -eq $Candidates -or $Candidates.Count -eq 0 -or [string]::IsNullOrEmpty($suffix)) {
+        return [PSCustomObject]@{
+            Status  = 'Unavailable'
+            Matches = @()
+            FullKey = $null
+        }
+    }
+
+    # Compare the candidate's own tail, never -like "*suffix": a malformed candidate must not match.
+    # $keyMatches, not $matches: $Matches is the automatic variable -match writes into.
+    $keyMatches = @($Candidates | Where-Object {
+        $candidate = if ($null -eq $_) { '' } else { $_.Trim().ToUpperInvariant() }
+        $candidate.Length -ge $suffix.Length -and $candidate.Substring($candidate.Length - $suffix.Length) -eq $suffix
+    })
+
+    if ($keyMatches.Count -eq 0) {
+        return [PSCustomObject]@{
+            Status  = 'NoCandidate'
+            Matches = @()
+            FullKey = $null
+        }
+    }
+    if ($keyMatches.Count -eq 1) {
+        return [PSCustomObject]@{
+            Status  = 'Exact'
+            Matches = $keyMatches
+            FullKey = $keyMatches[0]
+        }
+    }
+
+    return [PSCustomObject]@{
+        Status  = 'Ambiguous'
+        Matches = $keyMatches
+        FullKey = $null
+    }
+}
+
+function Get-TMOfficeLicenseRecords {
+    param (
+        [string]$OsppPath
+    )
+
+    $records = @()
+    if ([string]::IsNullOrWhiteSpace($OsppPath) -or -not (Test-Path -LiteralPath $OsppPath)) {
+        return ,$records
+    }
+
+    $output = $null
+    try {
+        $output = @(& cscript.exe //nologo $OsppPath /dstatusall 2>$null)
+    } catch {
+        $output = $null
+    }
+
+    # /dstatusall is unavailable on some builds; /dstatus still lists the installed keys.
+    if (-not ($output -and (($output -join "`n") -match 'LICENSE NAME:'))) {
+        try {
+            $output = @(& cscript.exe //nologo $OsppPath /dstatus 2>$null)
+        } catch {
+            $output = $null
+        }
+    }
+    if (-not $output) { return ,$records }
+
+    $parsed = @(ConvertFrom-OsppStatus -Text $output)
+    if ($parsed.Count -eq 0) { return ,$records }
+
+    # Best-effort full keys: Office Registration stores the same DigitalProductId blob as Windows.
+    $candidates = @()
+    try {
+        $registrationPaths = @(
+            "HKLM:\SOFTWARE\Microsoft\Office\*\Registration\*",
+            "HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\*\Registration\*"
+        )
+        foreach ($path in $registrationPaths) {
+            foreach ($item in @(Get-ItemProperty -Path $path -ErrorAction SilentlyContinue)) {
+                if (-not $item.DigitalProductId) { continue }
+                $key = ConvertFrom-DigitalProductId -DigitalProductId $item.DigitalProductId
+                if ($key -and ($candidates -notcontains $key)) { $candidates += $key }
+            }
+        }
+    } catch {
+        $candidates = @()
+    }
+
+    $installType = if ($OsppPath -match '\\root\\Office') { 'ClickToRun' } else { 'MSI' }
+
+    $version = ''
+    try {
+        $version = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -Name 'VersionToReport' -ErrorAction Stop).VersionToReport
+    } catch {
+        $version = ''
+    }
+
+    foreach ($record in $parsed) {
+        $match = Resolve-OfficeKeyMatch -PartialKey $record.OfficePartialProductKey -Candidates $candidates
+        $productName = ($record.OfficeLicenseName -replace 'Office \d+, ', '' -replace ' edition', '' -replace 'Microsoft ', '').Trim()
+        $records += [PSCustomObject][ordered]@{
+            OfficeLicenseName        = $record.OfficeLicenseName
+            OfficeLicenseDescription = $record.OfficeLicenseDescription
+            OfficeLicenseStatus      = $record.OfficeLicenseStatus
+            OfficeErrorCode          = $record.OfficeErrorCode
+            OfficePartialProductKey  = $record.OfficePartialProductKey
+            OfficeSkuId              = $record.OfficeSkuId
+            OfficeProductName        = $productName
+            OfficeProductId          = ''
+            FullKeyCandidate         = if ($match.FullKey) { $match.FullKey } else { '' }
+            FullKeySource            = if ($match.Status -eq 'Exact') { 'OfficeRegistration' } else { '' }
+            FullKeyMatchStatus       = $match.Status
+            OfficeInstallType        = $installType
+            OfficeVersion            = $version
+            OsppPath                 = $OsppPath
+        }
+    }
+
+    return ,$records
+}
+
+function Get-TMCimSafe {
+    param (
+        [string]$ClassName,
+        [string]$Filter
+    )
+    # CIM access must never abort an inventory scan: a missing class or provider degrades to an empty set.
+    try {
+        if ($Filter) {
+            return @(Get-CimInstance -ClassName $ClassName -Filter $Filter -ErrorAction Stop)
+        }
+        return @(Get-CimInstance -ClassName $ClassName -ErrorAction Stop)
+    } catch {
+        return @()
+    }
+}
+
+function Copy-TMDeepObject {
+    param (
+        [object]$InputObject
+    )
+    # JSON round-trip is the only dependency-free deep copy available in PowerShell 5.1.
+    if ($null -eq $InputObject) { return $null }
+    return ($InputObject | ConvertTo-Json -Depth 12 | ConvertFrom-Json)
+}
+
+function New-TMWindowsKeyCandidates {
+    param (
+        [string]$InstalledKey,
+        [string]$BackupKey,
+        [string]$OemKey,
+        [object[]]$Licenses
+    )
+
+    $sources = @(
+        [PSCustomObject]@{ KeySource = 'InstalledRegistry'; Key = $InstalledKey },
+        [PSCustomObject]@{ KeySource = 'BackupProductKeyDefault'; Key = $BackupKey },
+        [PSCustomObject]@{ KeySource = 'FirmwareOA3'; Key = $OemKey }
+    )
+
+    $licenseList = @($Licenses | Where-Object { $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.PartialProductKey) })
+    # Only an activated licence can make a candidate the current key; a stale unlicensed row must never win.
+    $activatedList = @($licenseList | Where-Object { $_.LicenseStatus -eq 1 })
+    $candidates = @()
+
+    foreach ($source in $sources) {
+        $key = if ($null -eq $source.Key) { '' } else { $source.Key.Trim() }
+        # A candidate exists only when its source actually produced a value.
+        if ([string]::IsNullOrWhiteSpace($key)) { continue }
+
+        $suffix = if ($key.Length -ge 5) { $key.Substring($key.Length - 5).ToUpperInvariant() } else { $key.ToUpperInvariant() }
+        $keyMatches = @($licenseList | Where-Object {
+            ([string]$_.PartialProductKey).Trim().ToUpperInvariant() -eq $suffix
+        })
+        $activatedMatches = @($activatedList | Where-Object {
+            ([string]$_.PartialProductKey).Trim().ToUpperInvariant() -eq $suffix
+        })
+
+        $confidence = if ($activatedList.Count -eq 0) {
+            'Unknown'
+        } elseif ($activatedMatches.Count -eq 1) {
+            'Exact'
+        } elseif ($activatedMatches.Count -gt 1) {
+            'Ambiguous'
+        } else {
+            'NoMatch'
+        }
+
+        # Prefer the activated row for descriptive fields, but keep stale-row metadata when nothing is activated.
+        $license = if ($activatedMatches.Count -ge 1) { $activatedMatches[0] } elseif ($keyMatches.Count -ge 1) { $keyMatches[0] } else { $null }
+        $productName = ''
+        if ($license) {
+            $productName = if ($license.ProductName) { [string]$license.ProductName } elseif ($license.Name) { [string]$license.Name } else { '' }
+        }
+
+        $candidates += [PSCustomObject][ordered]@{
+            KeySource             = $source.KeySource
+            ProductName           = $productName
+            Description           = if ($license -and $license.Description) { [string]$license.Description } else { '' }
+            LicenseStatus         = if ($license -and $null -ne $license.LicenseStatus) { $license.LicenseStatus } else { '' }
+            PartialProductKey     = $suffix
+            FullKeyAvailable      = $true
+            FullKey               = $key
+            IsCurrentInstalledKey = ($confidence -eq 'Exact')
+            MatchConfidence       = $confidence
+            DetectionNotes        = 'Firmware (OA3) keys survive slmgr /upk; a registry key is not proof of the active license. Match is by the last five characters only.'
+        }
+    }
+
+    return $candidates
+}
+
+function Get-TMInventorySnapshot {
+    param (
+        [string]$StatePath
+    )
+
+    $computerSystem = @(Get-TMCimSafe -ClassName 'Win32_ComputerSystem')
+    $product        = @(Get-TMCimSafe -ClassName 'Win32_ComputerSystemProduct')
+    $baseBoard      = @(Get-TMCimSafe -ClassName 'Win32_BaseBoard')
+    $operatingSys   = @(Get-TMCimSafe -ClassName 'Win32_OperatingSystem')
+    $licensingSvc   = @(Get-TMCimSafe -ClassName 'SoftwareLicensingService')
+    $licProducts    = @(Get-TMCimSafe -ClassName 'SoftwareLicensingProduct' -Filter 'PartialProductKey IS NOT NULL')
+
+    $computerSystem = if ($computerSystem.Count -gt 0) { $computerSystem[0] } else { $null }
+    $product        = if ($product.Count -gt 0) { $product[0] } else { $null }
+    $baseBoard      = if ($baseBoard.Count -gt 0) { $baseBoard[0] } else { $null }
+    $operatingSys   = if ($operatingSys.Count -gt 0) { $operatingSys[0] } else { $null }
+    $licensingSvc   = if ($licensingSvc.Count -gt 0) { $licensingSvc[0] } else { $null }
+
+    $computerName = if ($env:COMPUTERNAME) { [string]$env:COMPUTERNAME } else { '' }
+    $domain = if ($computerSystem -and $computerSystem.Domain) { [string]$computerSystem.Domain } else { '' }
+    $systemUuid = if ($product -and $product.UUID) { [string]$product.UUID } else { '' }
+    $baseboardManufacturer = if ($baseBoard -and $baseBoard.Manufacturer) { [string]$baseBoard.Manufacturer } else { '' }
+    $baseboardModel = if ($baseBoard -and $baseBoard.Product) { [string]$baseBoard.Product } else { '' }
+    $baseboardSerial = if ($baseBoard -and $baseBoard.SerialNumber) { [string]$baseBoard.SerialNumber } else { '' }
+    $manufacturer = if ($computerSystem -and $computerSystem.Manufacturer) { [string]$computerSystem.Manufacturer } else { $baseboardManufacturer }
+    $model = if ($computerSystem -and $computerSystem.Model) { [string]$computerSystem.Model } else { $baseboardModel }
+
+    $caption = if ($operatingSys -and $operatingSys.Caption) { ([string]$operatingSys.Caption) -replace '^Microsoft\s+', '' } else { '' }
+    $osVersion = if ($operatingSys -and $operatingSys.Version) { [string]$operatingSys.Version } else { '' }
+    $osBuild = if ($operatingSys -and $operatingSys.BuildNumber) { [string]$operatingSys.BuildNumber } else { '' }
+    $osArchitecture = if ($operatingSys -and $operatingSys.OSArchitecture) { [string]$operatingSys.OSArchitecture } else { '' }
+
+    $installedKey = ''
+    $registryProductName = ''
+    try {
+        $currentVersion = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop
+        if ($currentVersion.ProductName) { $registryProductName = [string]$currentVersion.ProductName }
+        if ($currentVersion.DigitalProductId) {
+            $decoded = ConvertFrom-DigitalProductId -DigitalProductId $currentVersion.DigitalProductId
+            if ($decoded) { $installedKey = [string]$decoded }
+        }
+    } catch {
+        $installedKey = ''
+    }
+
+    $backupKey = ''
+    try {
+        $protection = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform' -Name 'BackupProductKeyDefault' -ErrorAction Stop
+        if ($protection.BackupProductKeyDefault) { $backupKey = [string]$protection.BackupProductKeyDefault }
+    } catch {
+        $backupKey = ''
+    }
+
+    $oemKey = if ($licensingSvc -and $licensingSvc.OA3xOriginalProductKey) { [string]$licensingSvc.OA3xOriginalProductKey } else { '' }
+
+    # Same filter and Application ID as the legacy CheckLicense.ps1 gathering.
+    $windowsLicenses = @($licProducts |
+        Where-Object { $_.ApplicationID -eq '55c92734-d682-4d71-983e-d6ec3f16059f' } |
+        Sort-Object LicenseStatus -Descending)
+    $activeLicense = if ($windowsLicenses.Count -gt 0) { $windowsLicenses[0] } else { $null }
+
+    $licenseStatus = if ($activeLicense -and $null -ne $activeLicense.LicenseStatus) { [int]$activeLicense.LicenseStatus } else { 0 }
+    $licenseStatusText = if ($activeLicense) {
+        if ($activeLicense.LicenseStatus -eq 1) { 'Activated' } else { 'Unactivated' }
+    } else {
+        'Unknown'
+    }
+    $partialProductKey = if ($activeLicense -and $activeLicense.PartialProductKey) { [string]$activeLicense.PartialProductKey } else { '' }
+    $licenseName = if ($activeLicense -and $activeLicense.Name) { [string]$activeLicense.Name } else { '' }
+    $licenseDescription = if ($activeLicense -and $activeLicense.Description) { [string]$activeLicense.Description } else { '' }
+    # The service object often reports an empty channel; the licensed product carries the real value.
+    $licenseChannel = if ($activeLicense -and $activeLicense.ProductKeyChannel) {
+        [string]$activeLicense.ProductKeyChannel
+    } elseif ($licensingSvc -and $licensingSvc.ProductKeyChannel) {
+        [string]$licensingSvc.ProductKeyChannel
+    } else {
+        ''
+    }
+    $windowsProductName = if ($registryProductName) { $registryProductName } else { $caption }
+
+    $identity = $null
+    try {
+        $identity = Get-TMDeviceIdentity -SystemUuid $systemUuid -BaseboardSerial $baseboardSerial -Manufacturer $baseboardManufacturer -Model $baseboardModel -StatePath $StatePath
+    } catch {
+        $identity = $null
+    }
+    if ($null -eq $identity) {
+        $identity = [PSCustomObject]@{ DeviceId = ''; Source = '' }
+    }
+
+    $windowsKeys = @(New-TMWindowsKeyCandidates -InstalledKey $installedKey -BackupKey $backupKey -OemKey $oemKey -Licenses $windowsLicenses)
+
+    $osppPath = ''
+    try {
+        $officeRoots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ }
+        foreach ($root in $officeRoots) {
+            foreach ($pattern in @('Microsoft Office\root\Office*\ospp.vbs', 'Microsoft Office\Office*\ospp.vbs')) {
+                $hit = Get-ChildItem -Path (Join-Path $root $pattern) -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($hit) { $osppPath = $hit.FullName; break }
+            }
+            if ($osppPath) { break }
+        }
+    } catch {
+        $osppPath = ''
+    }
+
+    $officeLicenses = @()
+    if ($osppPath) {
+        try {
+            $officeLicenses = Get-TMOfficeLicenseRecords -OsppPath $osppPath
+        } catch {
+            $officeLicenses = @()
+        }
+    }
+
+    $hardware = [PSCustomObject][ordered]@{
+        ComputerName          = $computerName
+        Domain                = $domain
+        Manufacturer          = $manufacturer
+        Model                 = $model
+        SystemUuid            = $systemUuid
+        BaseboardManufacturer = $baseboardManufacturer
+        BaseboardModel        = $baseboardModel
+        BaseboardSerial       = $baseboardSerial
+    }
+
+    $os = [PSCustomObject][ordered]@{
+        Caption      = $caption
+        Version      = $osVersion
+        Build        = $osBuild
+        Architecture = $osArchitecture
+    }
+
+    # Flat device+license block: New-TMSyncPayload ships Windows as-is, and the sheet maps these names.
+    $windows = [PSCustomObject][ordered]@{
+        ComputerName          = $computerName
+        Domain                = $domain
+        Manufacturer          = $manufacturer
+        Model                 = $model
+        SystemUuid            = $systemUuid
+        BaseboardManufacturer = $baseboardManufacturer
+        BaseboardModel        = $baseboardModel
+        BaseboardSerial       = $baseboardSerial
+        ProductName           = $windowsProductName
+        Version               = $osVersion
+        Build                 = $osBuild
+        Architecture          = $osArchitecture
+        LicenseStatus         = $licenseStatus
+        LicenseStatusText     = $licenseStatusText
+        LicenseChannel        = $licenseChannel
+        LicenseName           = $licenseName
+        LicenseDescription    = $licenseDescription
+        PartialProductKey     = $partialProductKey
+        Keys                  = $windowsKeys
+    }
+
+    return [PSCustomObject][ordered]@{
+        ScanId         = [guid]::NewGuid().ToString()
+        ScannedAt      = (Get-Date).ToString('o')
+        DeviceIdentity = $identity
+        Hardware       = $hardware
+        Os             = $os
+        Windows        = $windows
+        WindowsKeys    = $windowsKeys
+        OfficeLicenses = $officeLicenses
+    }
+}
+
+function Protect-TMInventoryCopy {
+    param (
+        [object]$Snapshot,
+        [bool]$IncludeFullKeys
+    )
+    $copy = Copy-TMDeepObject -InputObject $Snapshot
+    if ($null -eq $copy -or $IncludeFullKeys) { return $copy }
+
+    foreach ($collection in @($copy.WindowsKeys, $copy.Windows.Keys)) {
+        foreach ($item in @($collection)) {
+            if ($null -ne $item -and $item.PSObject.Properties['FullKey']) {
+                $item.FullKey = Mask-ProductKey -Key ([string]$item.FullKey)
+            }
+        }
+    }
+    foreach ($record in @($copy.OfficeLicenses)) {
+        if ($null -ne $record -and $record.PSObject.Properties['FullKeyCandidate']) {
+            $record.FullKeyCandidate = Mask-ProductKey -Key ([string]$record.FullKeyCandidate)
+        }
+    }
+    return $copy
+}
+
+function New-TMSyncPayload {
+    param (
+        [object]$Snapshot,
+        [string]$RequestId,
+        [switch]$IncludeFullKeys
+    )
+
+    if ([string]::IsNullOrWhiteSpace($RequestId)) { $RequestId = [guid]::NewGuid().ToString() }
+
+    # Protect-TMInventoryCopy deep-copies first, so masking never mutates the caller's snapshot.
+    $copy = Protect-TMInventoryCopy -Snapshot $Snapshot -IncludeFullKeys ([bool]$IncludeFullKeys)
+    $windows = $copy.Windows
+    $officeLicenses = @($copy.OfficeLicenses)
+
+    return [ordered]@{
+        schemaVersion = 2
+        requestId     = $RequestId
+        clientVersion = $(if ($global:TM_CONFIG) { $global:TM_CONFIG.version } else { '1.3.0' })
+        secretPin     = $env:TM_WINCARE_PIN
+        device        = [ordered]@{ deviceId = $Snapshot.DeviceIdentity.DeviceId; computerName = $Snapshot.Hardware.ComputerName }
+        scan          = [ordered]@{ scanId = $Snapshot.ScanId; scannedAt = $Snapshot.ScannedAt }
+        inventory     = [ordered]@{ windows = $windows; officeLicenses = @($officeLicenses) }
+        options       = [ordered]@{ updateDeviceRow = $true; appendScanHistory = $true; includeFullKeys = [bool]$IncludeFullKeys }
+    }
+}
+
+function Export-TMInventorySnapshot {
+    param (
+        [object]$Snapshot,
+        [Parameter(Mandatory)]
+        [ValidateSet('CSV', 'JSON', 'TXT')]
+        [string]$Format,
+        [string]$Path,
+        [switch]$IncludeFullKeys
+    )
+
+    if ($null -eq $Snapshot) { throw 'Export-TMInventorySnapshot requires -Snapshot.' }
+    if ([string]::IsNullOrWhiteSpace($Path)) { throw 'Export-TMInventorySnapshot requires -Path.' }
+    $directory = Split-Path -Parent $Path
+    if ($directory -and -not (Test-Path -LiteralPath $directory)) {
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    }
+
+    $copy = Protect-TMInventoryCopy -Snapshot $Snapshot -IncludeFullKeys ([bool]$IncludeFullKeys)
+
+    switch ($Format) {
+        'JSON' {
+            $copy | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $Path -Encoding UTF8
+        }
+        'CSV' {
+            # Record-per-row: one row per Windows candidate plus one per Office record, discriminated by RecordType.
+            $csvColumns = @(
+                'RecordType', 'ScanId', 'ScannedAt', 'DeviceId', 'ComputerName', 'KeySource',
+                'ProductName', 'LicenseName', 'Description', 'LicenseStatus', 'PartialProductKey',
+                'FullKeyAvailable', 'FullKey', 'IsCurrentInstalledKey', 'MatchConfidence', 'SkuId',
+                'InstallType', 'Version', 'DetectionNotes'
+            )
+            $rows = @()
+            $scanId = [string]$copy.ScanId
+            $scannedAt = [string]$copy.ScannedAt
+            $deviceId = [string]$copy.DeviceIdentity.DeviceId
+            $computerName = [string]$copy.Hardware.ComputerName
+
+            foreach ($candidate in @($copy.Windows.Keys)) {
+                if ($null -eq $candidate) { continue }
+                $rows += [PSCustomObject][ordered]@{
+                    RecordType            = 'Windows'
+                    ScanId                = $scanId
+                    ScannedAt             = $scannedAt
+                    DeviceId              = $deviceId
+                    ComputerName          = $computerName
+                    KeySource             = [string]$candidate.KeySource
+                    ProductName           = [string]$candidate.ProductName
+                    LicenseName           = ''
+                    Description           = [string]$candidate.Description
+                    LicenseStatus         = $candidate.LicenseStatus
+                    PartialProductKey     = [string]$candidate.PartialProductKey
+                    FullKeyAvailable      = $candidate.FullKeyAvailable
+                    FullKey               = [string]$candidate.FullKey
+                    IsCurrentInstalledKey = $candidate.IsCurrentInstalledKey
+                    MatchConfidence       = [string]$candidate.MatchConfidence
+                    SkuId                 = ''
+                    InstallType           = ''
+                    Version               = ''
+                    DetectionNotes        = [string]$candidate.DetectionNotes
+                }
+            }
+            foreach ($record in @($copy.OfficeLicenses)) {
+                if ($null -eq $record) { continue }
+                $rows += [PSCustomObject][ordered]@{
+                    RecordType            = 'Office'
+                    ScanId                = $scanId
+                    ScannedAt             = $scannedAt
+                    DeviceId              = $deviceId
+                    ComputerName          = $computerName
+                    KeySource             = [string]$record.FullKeySource
+                    ProductName           = [string]$record.OfficeProductName
+                    LicenseName           = [string]$record.OfficeLicenseName
+                    Description           = [string]$record.OfficeLicenseDescription
+                    LicenseStatus         = [string]$record.OfficeLicenseStatus
+                    PartialProductKey     = [string]$record.OfficePartialProductKey
+                    FullKeyAvailable      = [bool]$record.FullKeyCandidate
+                    FullKey               = [string]$record.FullKeyCandidate
+                    IsCurrentInstalledKey = $false
+                    MatchConfidence       = [string]$record.FullKeyMatchStatus
+                    SkuId                 = [string]$record.OfficeSkuId
+                    InstallType           = [string]$record.OfficeInstallType
+                    Version               = [string]$record.OfficeVersion
+                    DetectionNotes        = ''
+                }
+            }
+            if ($rows.Count -eq 0) {
+                # A zero-row Export-Csv writes a zero-byte file; emit the header so the file stays readable.
+                $header = ($csvColumns | ForEach-Object { '"' + $_ + '"' }) -join ','
+                Set-Content -LiteralPath $Path -Value $header -Encoding UTF8
+            } else {
+                $rows | Export-Csv -Path $Path -NoTypeInformation -Encoding UTF8
+            }
+        }
+        'TXT' {
+            $lines = New-Object System.Collections.Generic.List[string]
+            $lines.Add('TM-WinCare Inventory Snapshot')
+            $lines.Add(('Scan ID          : {0}' -f $copy.ScanId))
+            $lines.Add(('Scanned At       : {0}' -f $copy.ScannedAt))
+            $lines.Add(('Device ID        : {0} ({1})' -f $copy.DeviceIdentity.DeviceId, $copy.DeviceIdentity.Source))
+            $lines.Add(('Full keys        : {0}' -f $(if ($IncludeFullKeys) { 'included' } else { 'masked' })))
+            $lines.Add('')
+            $lines.Add('[Hardware]')
+            $lines.Add(('  Computer Name : {0}' -f $copy.Hardware.ComputerName))
+            $lines.Add(('  Domain        : {0}' -f $copy.Hardware.Domain))
+            $lines.Add(('  Manufacturer  : {0}' -f $copy.Hardware.Manufacturer))
+            $lines.Add(('  Model         : {0}' -f $copy.Hardware.Model))
+            $lines.Add(('  System UUID   : {0}' -f $copy.Hardware.SystemUuid))
+            $lines.Add(('  Baseboard     : {0} {1} / {2}' -f $copy.Hardware.BaseboardManufacturer, $copy.Hardware.BaseboardModel, $copy.Hardware.BaseboardSerial))
+            $lines.Add('')
+            $lines.Add('[Operating System]')
+            $lines.Add(('  Caption       : {0}' -f $copy.Os.Caption))
+            $lines.Add(('  Version/Build : {0} / {1} ({2})' -f $copy.Os.Version, $copy.Os.Build, $copy.Os.Architecture))
+            $lines.Add('')
+            $lines.Add('[Windows License]')
+            $lines.Add(('  Product       : {0}' -f $copy.Windows.ProductName))
+            $lines.Add(('  Status        : {0} ({1})' -f $copy.Windows.LicenseStatusText, $copy.Windows.LicenseStatus))
+            $lines.Add(('  Channel       : {0}' -f $copy.Windows.LicenseChannel))
+            $lines.Add(('  Partial Key   : {0}' -f $copy.Windows.PartialProductKey))
+            $lines.Add('  Candidates    :')
+            foreach ($candidate in @($copy.Windows.Keys)) {
+                if ($null -eq $candidate) { continue }
+                $lines.Add(('    [{0}] {1} | current={2} | confidence={3}' -f $candidate.KeySource, $candidate.FullKey, $candidate.IsCurrentInstalledKey, $candidate.MatchConfidence))
+                $lines.Add(('      {0}' -f $candidate.DetectionNotes))
+            }
+            $lines.Add('')
+            $lines.Add('[Office Licenses]')
+            if (@($copy.OfficeLicenses).Count -eq 0) {
+                $lines.Add('  (none detected)')
+            }
+            $index = 0
+            foreach ($record in @($copy.OfficeLicenses)) {
+                if ($null -eq $record) { continue }
+                $index++
+                $lines.Add(('  {0}. {1}' -f $index, $record.OfficeLicenseName))
+                $lines.Add(('     Status: {0} | Partial: {1} | Full: {2} | Match: {3}' -f $record.OfficeLicenseStatus, $record.OfficePartialProductKey, $record.FullKeyCandidate, $record.FullKeyMatchStatus))
+                $lines.Add(('     SKU: {0} | {1} | {2}' -f $record.OfficeSkuId, $record.OfficeInstallType, $record.OfficeVersion))
+            }
+            Set-Content -LiteralPath $Path -Value $lines -Encoding UTF8
+        }
+    }
+
+    return $Path
 }
 
 
@@ -1802,7 +2619,7 @@ function Show-OfficeActivationDetailedStatus {
 function Invoke-UninstallOfficeKey {
     if (-not (Assert-Admin "uninstall Office product key")) {
         Pause-Screen
-        return
+        return $false
     }
 
     Write-SubHeader "UNINSTALL OBSOLETE OFFICE PRODUCT KEY (/unpkey)"
@@ -1810,73 +2627,206 @@ function Invoke-UninstallOfficeKey {
     if (-not $ospp) {
         Write-ErrorMessage "Microsoft Office ospp.vbs not found."
         Pause-Screen
-        return
+        return $false
     }
 
-    Write-InfoMessage "Existing installed Office keys (/dstatus):"
-    $statusLines = & cscript.exe //nologo $ospp /dstatus 2>&1
-    $keysFound = @()
-    foreach ($line in $statusLines) {
-        if ($line -match "Last 5 characters of installed product key:\s+([A-Z0-9]{5})") {
-            $keysFound += $matches[1]
-            Write-Host "   Found Key Suffix: $($matches[1])" -ForegroundColor Cyan
-        }
-    }
-
-    if ($keysFound.Count -eq 0) {
-        Write-InfoMessage "No partial Office keys detected in licensing store."
+    $records = Get-TMOfficeLicenseRecords -OsppPath $ospp
+    $recordCount = @($records).Count
+    if ($recordCount -eq 0) {
+        Write-InfoMessage "No installed Office product keys detected; there is nothing to remove."
         Pause-Screen
-        return
+        return $false
     }
 
-    Write-Host "`nEnter the LAST 5 CHARACTERS of the Office key to remove (e.g. $($keysFound[0])): " -ForegroundColor Cyan -NoNewline
-    $last5 = Read-Host
-    $last5 = ($last5.Trim().ToUpper() -replace '[^A-Z0-9]', '')
-    if ($last5.Length -ne 5) {
-        Write-ErrorMessage "Invalid input. Must be exactly the last 5 characters of the product key."
+    # /unpkey accepts only the last five characters, so a duplicated suffix is not safe to remove.
+    $suffixCounts = @{}
+    foreach ($record in $records) {
+        $recordSuffix = ([string]$record.OfficePartialProductKey).Trim().ToUpperInvariant()
+        if ($recordSuffix) { $suffixCounts[$recordSuffix] = 1 + [int]$suffixCounts[$recordSuffix] }
+    }
+
+    Write-InfoMessage "Installed Office product keys:"
+    for ($i = 0; $i -lt $recordCount; $i++) {
+        $record = $records[$i]
+        $recordSuffix = ([string]$record.OfficePartialProductKey).Trim().ToUpperInvariant()
+        $suffixLabel = if ($recordSuffix) { $recordSuffix } else { '(none)' }
+        if ($recordSuffix -and $suffixCounts[$recordSuffix] -gt 1) { $suffixLabel += ' [AMBIGUOUS]' }
+        Write-Host ("   [{0}] {1}" -f ($i + 1), $record.OfficeLicenseName) -ForegroundColor Cyan
+        Write-Host ("       SKU: {0} | Status: {1} | Suffix: {2}" -f $record.OfficeSkuId, $record.OfficeLicenseStatus, $suffixLabel)
+    }
+
+    Write-Host "`nEnter the number of the Office key to remove: " -ForegroundColor Cyan -NoNewline
+    $selection = ([string](Read-Host)).Trim()
+    $index = 0
+    if (-not [int]::TryParse($selection, [ref]$index) -or $index -lt 1 -or $index -gt $recordCount) {
+        Write-ErrorMessage "Invalid selection. Enter a number between 1 and $recordCount."
         Pause-Screen
-        return
+        return $false
     }
 
-    $confirmed = Confirm-Action -TaskName "Uninstall Office Key" -ImpactDescription "Remove product key ending in '$last5' from Office licensing store." -RiskLevel "medium"
-    if ($confirmed) {
-        try {
-            $unpResult = & cscript.exe //nologo $ospp /unpkey:$last5 2>&1
-            Write-Host ($unpResult | Out-String).Trim() -ForegroundColor White
-            Write-Success "Key ending in '$last5' uninstalled from Office."
-            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Success" -Message "Removed key suffix $last5"
-        } catch {
-            Handle-TMException -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Exception $_.Exception
-        }
+    $selected = $records[$index - 1]
+    $suffix = ([string]$selected.OfficePartialProductKey).Trim().ToUpperInvariant()
+    if (-not $suffix) {
+        Write-ErrorMessage "This record has no readable product-key suffix; it cannot be removed by suffix."
+        Pause-Screen
+        return $false
     }
+    if ($suffixCounts[$suffix] -gt 1) {
+        Write-ErrorMessage "The suffix '$suffix' is shared by $($suffixCounts[$suffix]) Office licences."
+        Write-WarningMessage "ospp /unpkey targets only the last five characters, so Windows cannot tell these keys apart."
+        Write-SkipMessage "Refusing to remove: the wrong licence could be uninstalled."
+        Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Skipped" -Message "Refused ambiguous suffix $suffix"
+        Pause-Screen
+        return $false
+    }
+
+    $confirmed = Confirm-Action -TaskName "Uninstall Office Key" -ImpactDescription "Remove the Office product key ending in '$suffix' ($($selected.OfficeLicenseName)). Reactivation later needs the full key." -RiskLevel "high"
+    if (-not $confirmed) {
+        Write-InfoMessage "Cancelled; no key was removed."
+        Pause-Screen
+        return $false
+    }
+
+    try {
+        $unpResult = & cscript.exe //nologo $ospp "/unpkey:$suffix" 2>&1
+        $unpText = ($unpResult | Out-String).Trim()
+        Write-Host $unpText -ForegroundColor White
+        if ($unpText -notmatch '<Product key uninstallation successful>') {
+            Write-ErrorMessage "ospp did not confirm a successful uninstallation for suffix '$suffix'."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "ospp /unpkey:$suffix did not confirm success"
+            Pause-Screen
+            return $false
+        }
+
+        # Trust the licensing store, not the command's own success message.
+        if (-not (Test-Path -LiteralPath $ospp)) {
+            Write-ErrorMessage "ospp.vbs is no longer available; removal cannot be verified."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "ospp.vbs missing during verification"
+            Pause-Screen
+            return $false
+        }
+        $after = Get-TMOfficeLicenseRecords -OsppPath $ospp
+        $stillPresent = @($after | Where-Object { ([string]$_.OfficePartialProductKey).Trim().ToUpperInvariant() -eq $suffix })
+        if ($stillPresent.Count -gt 0) {
+            Write-ErrorMessage "Verification failed: an Office key ending in '$suffix' is still installed."
+            Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "Suffix $suffix still present after /unpkey"
+            Pause-Screen
+            return $false
+        }
+        if (@($after).Count -eq 0) {
+            # An empty re-read is only proof when the store itself says it holds no keys.
+            $probe = ((& cscript.exe //nologo $ospp /dstatus 2>&1) | Out-String)
+            if ($probe -notmatch 'No installed product keys') {
+                Write-ErrorMessage "Could not re-read Office licence records; removal cannot be verified."
+                Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Failed" -Message "Licence store unreadable during verification"
+                Pause-Screen
+                return $false
+            }
+        }
+    } catch {
+        Handle-TMException -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Exception $_.Exception
+        Pause-Screen
+        return $false
+    }
+
+    Write-Success "Verified: no installed Office key ends in '$suffix'."
+    Write-TMLog -TaskId "ACT_OFF_UNPKEY" -TaskName "Uninstall Office Key" -Status "Success" -Message "Removed and verified key suffix $suffix"
     Pause-Screen
+    return $true
+}
+
+function Verify-WindowsUninstall {
+    <#
+    .SYNOPSIS
+        Returns $true only when no Windows licence record keeps a partial key or an activated state.
+    #>
+    try {
+        $licenses = @(Get-CimInstance -ClassName SoftwareLicensingProduct -Filter "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f'" -ErrorAction Stop)
+        if ($licenses.Count -eq 0) { return $false }
+        foreach ($license in $licenses) {
+            if ($null -eq $license) { continue }
+            if (-not [string]::IsNullOrWhiteSpace([string]$license.PartialProductKey)) { return $false }
+            if ($null -ne $license.LicenseStatus -and [int]$license.LicenseStatus -eq 1) { return $false }
+        }
+        return $true
+    } catch {
+        return $false
+    }
 }
 
 function Invoke-UninstallWindowsKey {
     if (-not (Assert-Admin "uninstall Windows product key")) {
         Pause-Screen
-        return
+        return $false
     }
 
     Write-SubHeader "UNINSTALL WINDOWS PRODUCT KEY (slmgr.vbs /upk & /cpky)"
-    Write-WarningMessage "This will uninstall the currently installed Windows product key and clear it from the registry."
+    Write-WarningMessage "This removes the installed Windows key and clears it from the registry (/cpky)."
 
-    $confirmed = Confirm-Action -TaskName "Uninstall Windows Key" -ImpactDescription "Remove Windows product key (/upk) and clear from registry (/cpky). Windows will revert to unactivated/notification state." -RiskLevel "high" -RequiresKeyword $true
-    if ($confirmed) {
-        try {
-            $upkResult = & cscript.exe //nologo "$env:SystemRoot\System32\slmgr.vbs" /upk 2>&1
-            Write-Host ($upkResult | Out-String).Trim() -ForegroundColor White
+    $snapshot = $null
+    try { $snapshot = Get-TMInventorySnapshot } catch { $snapshot = $null }
+    $windows = if ($snapshot) { $snapshot.Windows } else { $null }
+    $candidates = if ($snapshot) { @($snapshot.WindowsKeys) } else { @() }
 
-            $cpkyResult = & cscript.exe //nologo "$env:SystemRoot\System32\slmgr.vbs" /cpky 2>&1
-            Write-Host ($cpkyResult | Out-String).Trim() -ForegroundColor White
-
-            Write-Success "Windows product key uninstalled and cleared from registry."
-            Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled and cleared"
-        } catch {
-            Handle-TMException -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Exception $_.Exception
-        }
+    $edition = 'not available'
+    $licenseStatus = 'not available'
+    $partialKey = 'none'
+    if ($windows) {
+        if ($windows.ProductName) { $edition = [string]$windows.ProductName }
+        if ($windows.LicenseStatusText) { $licenseStatus = [string]$windows.LicenseStatusText }
+        if ($windows.PartialProductKey) { $partialKey = [string]$windows.PartialProductKey }
+    } else {
+        Write-WarningMessage "Could not read the current Windows licence details."
     }
+
+    Write-Host "`nCurrent Windows licence:" -ForegroundColor Cyan
+    Write-Host ("   Edition      : {0}" -f $edition)
+    Write-Host ("   Status       : {0}" -f $licenseStatus)
+    Write-Host ("   Partial key  : {0}" -f $partialKey)
+
+    Write-Host "`nKey candidates:" -ForegroundColor Cyan
+    if ($candidates.Count -eq 0) {
+        Write-Host "   (none detected)"
+    }
+    foreach ($candidate in $candidates) {
+        $candidateProduct = if ($candidate.ProductName) { [string]$candidate.ProductName } else { 'unknown product' }
+        $candidatePartial = if ($candidate.PartialProductKey) { [string]$candidate.PartialProductKey } else { 'unknown' }
+        Write-Host ("   [{0}] {1} | partial: {2} | key: {3}" -f $candidate.KeySource, $candidateProduct, $candidatePartial, (Mask-ProductKey -Key ([string]$candidate.FullKey)))
+    }
+    Write-InfoMessage "A firmware (OA3) OEM key and a digital entitlement both survive /upk; only the installed key and its registry copy are removed."
+
+    $confirmed = Confirm-Action -TaskName "Uninstall Windows Key" -ImpactDescription "Remove the installed Windows product key (/upk) and clear it from the registry (/cpky). Windows reverts to an unactivated/notification state; a firmware OEM key or digital entitlement is not erased." -RiskLevel "high"
+    if (-not $confirmed) {
+        Write-InfoMessage "Cancelled; no key was removed."
+        Pause-Screen
+        return $false
+    }
+
+    $slmgr = Join-Path $env:SystemRoot "System32\slmgr.vbs"
+    try {
+        $upkOutput = (& cscript.exe //nologo $slmgr /upk 2>&1 | Out-String).Trim()
+        Write-Host $upkOutput -ForegroundColor White
+        $cpkyOutput = (& cscript.exe //nologo $slmgr /cpky 2>&1 | Out-String).Trim()
+        Write-Host $cpkyOutput -ForegroundColor White
+    } catch {
+        Handle-TMException -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Exception $_.Exception
+        Pause-Screen
+        return $false
+    }
+
+    if (-not (Verify-WindowsUninstall)) {
+        Write-ErrorMessage "Verification failed: a Windows partial key or an activated licence is still reported."
+        Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Failed" -Message "Post-/upk verification found a remaining partial key or activated licence"
+        Pause-Screen
+        return $false
+    }
+
+    Write-Success "Verified: Windows no longer reports an installed partial product key."
+    Write-InfoMessage "Firmware OEM keys and digital entitlements survive /upk; only the installed key was removed."
+    Write-WarningMessage "Restart Windows to finish clearing the activation state."
+    Write-TMLog -TaskId "ACT_WIN_UPK" -TaskName "Uninstall Windows Key" -Status "Success" -Message "Key uninstalled, registry clear requested, verification passed"
     Pause-Screen
+    return $true
 }
 
 function Show-TMActivationMenu {
@@ -1885,8 +2835,8 @@ function Show-TMActivationMenu {
         @{ Label = "Activate Microsoft Office with 25-character Product Key (ospp.vbs /act)"; Action = { Invoke-OfficeKeyActivation } },
         @{ Label = "View Detailed Windows Activation Status (slmgr /dli, /xpr)"; Action = { Show-WindowsActivationDetailedStatus } },
         @{ Label = "View Detailed Office Activation Status (ospp.vbs /dstatus)"; Action = { Show-OfficeActivationDetailedStatus } },
-        @{ Label = "Uninstall Obsolete Office Key Fragment (ospp.vbs /unpkey)"; Action = { Invoke-UninstallOfficeKey } },
-        @{ Label = "Uninstall Current Windows Product Key (slmgr /upk, /cpky)"; Action = { Invoke-UninstallWindowsKey } },
+        @{ Label = "Uninstall Obsolete Office Key Fragment (ospp.vbs /unpkey)"; Action = { [void](Invoke-UninstallOfficeKey) } },
+        @{ Label = "Uninstall Current Windows Product Key (slmgr /upk, /cpky)"; Action = { [void](Invoke-UninstallWindowsKey) } },
         @{ Label = "Windows & Office License Inventory Tool (Full Keys & Cloud Sync)"; Action = { Invoke-LicenseInventoryCheck } },
         @{ Label = "Open Windows Activation Settings GUI (ms-settings:activation)"; Action = { Start-Process "ms-settings:activation" } }
     )
@@ -1896,7 +2846,8 @@ function Show-TMActivationMenu {
 
 # === SOURCE: src/Modules/PostInstall/CheckLicense.ps1 ===
 # TM-WinCare - License and IT Inventory Tool
-# Decodes Full 25-character Windows Key & Office Key, Mainboard Serial, UUID, Sync to Google Sheets / Form
+# Displays the licensing inventory built by LicenseModel.ps1 and exports / syncs it.
+# The model owns decoding and masking; this file is UI plus the two cloud endpoints.
 
 function Invoke-LicenseInventoryCheck {
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -1908,201 +2859,247 @@ function Invoke-LicenseInventoryCheck {
     $GOOGLE_SHEET_URL = "https://docs.google.com/spreadsheets/d/1GsDhi-PbcJylNoSbZaXqtzF92ZCOe12LkASalCUdHQQ/edit"
     # ============================================================================
 
-    function Get-RegistryProductKeyLocal($regPath) {
-        try {
-            $reg = Get-ItemProperty -Path $regPath -ErrorAction Stop
-            $bin = $reg.DigitalProductId
-            if (-not $bin) { return $null }
-            $chars = "BCDFGHJKMPQRTVWXY2346789"
-            $isWin8OrNewer = ([math]::Truncate($bin[66] / 6) -band 1)
-            $bin[66] = ($bin[66] -band 0xF7) -bor (($isWin8OrNewer -band 2) * 4)
-            $keyOutput = ""
-            $last = 0
-            for ($i = 24; $i -ge 0; $i--) {
-                $cur = 0
-                for ($j = 14; $j -ge 0; $j--) {
-                    $cur = $cur * 256
-                    $cur = $bin[$j + 52] + $cur
-                    $bin[$j + 52] = [math]::Truncate($cur / 24)
-                    $cur = $cur % 24
-                }
-                $keyOutput = $chars[$cur] + $keyOutput
-                $last = $cur
-            }
-            if ($isWin8OrNewer -eq 1) {
-                $keypart1 = $keyOutput.Substring(1, $last)
-                $keypart2 = $keyOutput.Substring($last + 1, $keyOutput.Length - ($last + 1))
-                $keyOutput = $keypart1 + "N" + $keypart2
-            }
-            return ($keyOutput -replace '(.{5})', '$1-').TrimEnd('-')
-        } catch {
-            return $null
+    function Format-ValueLocal($Value) {
+        if ($null -eq $Value -or [string]::IsNullOrWhiteSpace([string]$Value)) { return 'not available' }
+        return [string]$Value
+    }
+
+    # Masking is the model's rule, never a second implementation here.
+    function Format-KeyLocal {
+        param ([string]$Key, [bool]$ShowFull)
+        if ([string]::IsNullOrWhiteSpace($Key)) { return 'not available' }
+        if ($ShowFull) { return $Key.Trim() }
+        return (Mask-ProductKey -Key $Key)
+    }
+
+    function Format-OfficeStatusLocal {
+        $records = @($snap.OfficeLicenses)
+        if ($records.Count -eq 0) { return 'not available' }
+        foreach ($record in $records) {
+            if ($record.OfficeLicenseStatus -eq '---LICENSED---') { return 'Activated' }
         }
+        return 'Unactivated'
     }
 
-    Write-Host "`n[*] Scanning hardware and decoding Windows & Office Product Keys..." -ForegroundColor Cyan
-
-    $cs = Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue
-    $bb = Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue
-    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
-    $sls = Get-CimInstance SoftwareLicensingService -ErrorAction SilentlyContinue
-
-    # 1. Full Key Windows (Registry + Backup Key + BIOS OEM Key)
-    $winRegKey = Get-RegistryProductKeyLocal "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
-    $winBackupKey = (Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform" -ErrorAction SilentlyContinue).BackupProductKeyDefault
-    $winOemKey = if ($sls) { $sls.OA3xOriginalProductKey } else { $null }
-
-    $allLicProducts = @(Get-CimInstance SoftwareLicensingProduct -Filter "PartialProductKey IS NOT NULL" -ErrorAction SilentlyContinue)
-    $winAllLic = $allLicProducts | Where-Object { $_.ApplicationID -eq '55c92734-d682-4d71-983e-d6ec3f16059f' } | Sort-Object LicenseStatus -Descending
-    $winActiveLic = $winAllLic | Select-Object -First 1
-    $winStatus = if ($winActiveLic -and $winActiveLic.LicenseStatus -eq 1) { "Activated" } else { "Unactivated" }
-    $winPartial = if ($winActiveLic -and $winActiveLic.PartialProductKey) { $winActiveLic.PartialProductKey } else { "N/A" }
-
-    $winFullList = @()
-    if ($winRegKey) { $winFullList += "Active: $winRegKey" }
-    if ($winBackupKey -and $winBackupKey -ne $winRegKey) { $winFullList += "Backup: $winBackupKey" }
-    if ($winOemKey) { $winFullList += "OEM-BIOS: $winOemKey" }
-    if ($winFullList.Count -eq 0) { $winFullList += "Last-5: $winPartial" }
-    $winKeySummary = $winFullList -join " | "
-
-    # 2. Key Office
-    $offAllLic = @($allLicProducts | Where-Object { $_.Name -like '*Office*' })
-    if ($offAllLic.Count -eq 0) {
-        $offAllLic = @(Get-CimInstance OfficeSoftwareProtectionProduct -Filter "PartialProductKey IS NOT NULL" -ErrorAction SilentlyContinue)
-    }
-
-    $offRegKeys = @()
-    $offRegPaths = @(
-        "HKLM:\SOFTWARE\Microsoft\Office\*\Registration\*",
-        "HKLM:\SOFTWARE\Wow6432Node\Microsoft\Office\*\Registration\*"
-    )
-    foreach ($p in $offRegPaths) {
-        Get-ItemProperty -Path $p -ErrorAction SilentlyContinue | ForEach-Object {
-            $k = Get-RegistryProductKeyLocal $_.PSPath
-            if ($k -and ($offRegKeys -notcontains $k)) { $offRegKeys += $k }
-        }
-    }
-
-    if ($offAllLic.Count -gt 0) {
-        $offNames = @()
-        $offStatuses = @()
-        $offKeys = @()
-
-        foreach ($item in ($offAllLic | Sort-Object LicenseStatus -Descending)) {
-            $cleanName = ($item.Name -replace 'Office \d+, ', '' -replace ' edition', '' -replace 'Microsoft ', '').Trim()
-            $st = if ($item.LicenseStatus -eq 1) { "Activated" } else { "Unactivated" }
-            $pk = $item.PartialProductKey
-
-            $matchedFull = $offRegKeys | Where-Object { $_ -like "*$pk" } | Select-Object -First 1
-            $keyDisplay = if ($matchedFull) { $matchedFull } else { "XXXXX-$pk ($cleanName)" }
-
-            $offNames += $cleanName
-            $offStatuses += $st
-            $offKeys += $keyDisplay
-        }
-        $offNameSummary = ($offNames | Select-Object -Unique) -join " | "
-        $offStatusSummary = if ($offStatuses -contains "Activated") { "Activated" } else { "Unactivated" }
-        $offKeySummary = $offKeys -join " | "
-    } else {
-        $offNameSummary = "Not Installed"
-        $offStatusSummary = "Unactivated"
-        $offKeySummary = "N/A"
-    }
-
-    $dataObj = [ordered]@{
-        "Thoi_Gian_Check"   = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
-        "Ten_May"           = $env:COMPUTERNAME
-        "UUID_Mainboard"    = if ($cs -and $cs.UUID) { $cs.UUID } else { "N/A" }
-        "Model_Mainboard"   = if ($bb) { "$($bb.Manufacturer) $($bb.Product)".Trim() } else { "N/A" }
-        "Serial_Mainboard"  = if ($bb -and $bb.SerialNumber) { $bb.SerialNumber } else { "N/A" }
-        "Phien_Ban_Win"     = if ($os) { ($os.Caption -replace 'Microsoft ', '').Trim() } else { "Windows" }
-        "Trang_Thai_Win"    = $winStatus
-        "Key_Win_5_Cuoi"    = $winKeySummary
-        "Phien_Ban_Office"  = $offNameSummary
-        "Trang_Thai_Office" = $offStatusSummary
-        "Key_Office_5_Cuoi" = $offKeySummary
-        "Nguon_Nhap"        = "TM-WinCare"
-        "Ghi_Chu"           = ""
-        "Cap_Nhat_Trung"    = $true
+    # Full keys print only after a Y answer and an explicit re-typed confirmation.
+    function Read-FullKeyConsentLocal {
+        param ([string]$Prompt = "Show full product keys? (Y/N)")
+        $answer = [string](Read-Host $Prompt)
+        if ($answer.Trim().ToUpperInvariant() -ne 'Y') { return $false }
+        $confirm = [string](Read-Host "Type FULL to confirm showing full product keys")
+        return ($confirm.Trim().ToUpperInvariant() -eq 'FULL')
     }
 
     function Show-TerminalInfoLocal {
-        Write-Host "`n================ SYSTEM INVENTORY & LICENSE KEY OVERVIEW ================" -ForegroundColor Green
-        Write-Host ("  Timestamp         : {0}" -f $dataObj.Thoi_Gian_Check)
-        Write-Host ("  Computer Name     : {0}" -f $dataObj.Ten_May) -ForegroundColor Yellow
-        Write-Host ("  UUID Mainboard    : {0}" -f $dataObj.UUID_Mainboard)
-        Write-Host ("  Model Mainboard   : {0}" -f $dataObj.Model_Mainboard)
-        Write-Host ("  Serial Mainboard  : {0}" -f $dataObj.Serial_Mainboard)
-        Write-Host ("  Windows OS        : {0}" -f $dataObj.Phien_Ban_Win)
-        Write-Host ("  Windows Status    : {0}" -f $dataObj.Trang_Thai_Win)
-        Write-Host ("  Full Windows Key  : {0}" -f $dataObj.Key_Win_5_Cuoi) -ForegroundColor Cyan
-        Write-Host ("  Office Edition    : {0}" -f $dataObj.Phien_Ban_Office)
-        Write-Host ("  Office Status     : {0}" -f $dataObj.Trang_Thai_Office)
-        Write-Host ("  Office Keys       : {0}" -f $dataObj.Key_Office_5_Cuoi) -ForegroundColor Cyan
-        Write-Host "=========================================================================" -ForegroundColor Green
+        $showFull = Read-FullKeyConsentLocal
+        $win = $snap.Windows
+
+        Write-Host "`n================ SYSTEM INVENTORY & LICENSE OVERVIEW ================" -ForegroundColor Green
+        Write-Host ("  Scanned At         : {0}" -f (Format-ValueLocal $snap.ScannedAt))
+        Write-Host ("  Scan ID            : {0}" -f (Format-ValueLocal $snap.ScanId))
+        Write-Host ("  Device ID          : {0} (source: {1})" -f (Format-ValueLocal $snap.DeviceIdentity.DeviceId), (Format-ValueLocal $snap.DeviceIdentity.Source))
+        Write-Host ("  Computer Name      : {0}" -f (Format-ValueLocal $snap.Hardware.ComputerName)) -ForegroundColor Yellow
+        Write-Host ("  Domain             : {0}" -f (Format-ValueLocal $snap.Hardware.Domain))
+        Write-Host ("  Manufacturer       : {0}" -f (Format-ValueLocal $snap.Hardware.Manufacturer))
+        Write-Host ("  Model              : {0}" -f (Format-ValueLocal $snap.Hardware.Model))
+        Write-Host ("  System UUID        : {0}" -f (Format-ValueLocal $snap.Hardware.SystemUuid))
+        Write-Host ("  Baseboard          : {0}" -f (Format-ValueLocal ("{0} {1}" -f $snap.Hardware.BaseboardManufacturer, $snap.Hardware.BaseboardModel).Trim()))
+        Write-Host ("  Baseboard Serial   : {0}" -f (Format-ValueLocal $snap.Hardware.BaseboardSerial))
+        Write-Host ("  Operating System   : {0}" -f (Format-ValueLocal $snap.Os.Caption))
+        Write-Host ("  Version / Build    : {0} / {1} ({2})" -f (Format-ValueLocal $snap.Os.Version), (Format-ValueLocal $snap.Os.Build), (Format-ValueLocal $snap.Os.Architecture))
+        Write-Host ("  Windows Product    : {0}" -f (Format-ValueLocal $win.ProductName))
+        # Only the SoftwareLicensingProduct record may label Windows as active.
+        if ($win.LicenseStatusText -eq 'Activated') {
+            Write-Host ("  Windows Status     : Activated (license code {0})" -f $win.LicenseStatus) -ForegroundColor Green
+        } elseif ($win.LicenseStatusText -eq 'Unactivated') {
+            Write-Host ("  Windows Status     : Unactivated (license code {0})" -f $win.LicenseStatus) -ForegroundColor Yellow
+        } else {
+            Write-Host "  Windows Status     : not available (no SoftwareLicensingProduct record)" -ForegroundColor DarkGray
+        }
+        Write-Host ("  License Channel    : {0}" -f (Format-ValueLocal $win.LicenseChannel))
+        Write-Host ("  Partial Key        : {0}" -f (Format-ValueLocal $win.PartialProductKey))
+
+        Write-Host "  Windows Key Candidates:" -ForegroundColor Cyan
+        $candidates = @($snap.WindowsKeys)
+        if ($candidates.Count -eq 0) {
+            Write-Host "    (none detected)"
+        }
+        foreach ($candidate in $candidates) {
+            Write-Host ("    [{0}] key: {1} | current: {2} | confidence: {3}" -f (Format-ValueLocal $candidate.KeySource), (Format-KeyLocal $candidate.FullKey $showFull), $candidate.IsCurrentInstalledKey, (Format-ValueLocal $candidate.MatchConfidence))
+        }
+
+        Write-Host "  Office Licenses:" -ForegroundColor Cyan
+        $officeRecords = @($snap.OfficeLicenses)
+        if ($officeRecords.Count -eq 0) {
+            Write-Host "    not available (no ospp.vbs records found)"
+        }
+        $index = 0
+        foreach ($record in $officeRecords) {
+            $index++
+            $officeKey = if ($record.FullKeyCandidate) { $record.FullKeyCandidate } else { $record.OfficePartialProductKey }
+            Write-Host ("    {0}. {1} | status: {2} | SKU: {3} | partial: {4} | key: {5}" -f $index, (Format-ValueLocal $record.OfficeProductName), (Format-ValueLocal $record.OfficeLicenseStatus), (Format-ValueLocal $record.OfficeSkuId), (Format-ValueLocal $record.OfficePartialProductKey), (Format-KeyLocal $officeKey $showFull))
+        }
+        Write-Host "=====================================================================" -ForegroundColor Green
+        Pause-Screen
     }
 
-    function Get-ExportFolder {
-        if ($PSScriptRoot -and (Test-Path $PSScriptRoot)) {
-            $logsDir = Join-Path $PSScriptRoot "../../../Logs"
-            if (Test-Path $logsDir) { return $logsDir }
+    function Show-WindowsLicenseRecordsLocal {
+        $showFull = Read-FullKeyConsentLocal
+        $win = $snap.Windows
+
+        Write-Host "`n================ WINDOWS LICENSE RECORDS ================" -ForegroundColor Green
+        Write-Host ("  Product Name      : {0}" -f (Format-ValueLocal $win.ProductName))
+        Write-Host ("  License Name      : {0}" -f (Format-ValueLocal $win.LicenseName))
+        Write-Host ("  Description       : {0}" -f (Format-ValueLocal $win.LicenseDescription))
+        # No SoftwareLicensingProduct record means there is no recorded code to quote.
+        if ($win.LicenseStatusText -and $win.LicenseStatusText -ne 'Unknown') {
+            Write-Host ("  Status            : {0} (license code {1})" -f $win.LicenseStatusText, $win.LicenseStatus)
+        } else {
+            Write-Host ("  Status            : {0}" -f (Format-ValueLocal $win.LicenseStatusText))
         }
-        return [System.Environment]::GetFolderPath('Desktop')
+        Write-Host ("  Channel           : {0}" -f (Format-ValueLocal $win.LicenseChannel))
+        Write-Host ("  Partial Key       : {0}" -f (Format-ValueLocal $win.PartialProductKey))
+
+        Write-Host "`n  Key Candidates:" -ForegroundColor Cyan
+        $candidates = @($snap.WindowsKeys)
+        if ($candidates.Count -eq 0) {
+            Write-Host "    not available (no Windows product-key source returned a value)"
+        }
+        $index = 0
+        foreach ($candidate in $candidates) {
+            $index++
+            $statusText = if ($null -eq $candidate.LicenseStatus -or $candidate.LicenseStatus -eq '') { 'not available' } elseif ([int]$candidate.LicenseStatus -eq 1) { 'Activated' } else { "Not activated (code $($candidate.LicenseStatus))" }
+            Write-Host ("  {0}. Source        : {1}" -f $index, (Format-ValueLocal $candidate.KeySource))
+            Write-Host ("     Product        : {0}" -f (Format-ValueLocal $candidate.ProductName))
+            Write-Host ("     Description    : {0}" -f (Format-ValueLocal $candidate.Description))
+            Write-Host ("     License Status : {0}" -f $statusText)
+            Write-Host ("     Partial Key    : {0}" -f (Format-ValueLocal $candidate.PartialProductKey))
+            Write-Host ("     Product Key    : {0}" -f (Format-KeyLocal $candidate.FullKey $showFull)) -ForegroundColor Cyan
+            Write-Host ("     Current Key    : {0} | Confidence: {1}" -f $candidate.IsCurrentInstalledKey, (Format-ValueLocal $candidate.MatchConfidence))
+            Write-Host ("     Note           : {0}" -f (Format-ValueLocal $candidate.DetectionNotes)) -ForegroundColor DarkGray
+        }
+        Write-Host "=========================================================" -ForegroundColor Green
+        Pause-Screen
     }
 
-    function Export-ToFileLocal {
-        $folder = Get-ExportFolder
-        $csvPath = Join-Path $folder "IT_Inventory_List.csv"
-        $txtPath = Join-Path $folder ("Info_" + $dataObj.Ten_May + ".txt")
-        $jsonPath = Join-Path $folder ("Info_" + $dataObj.Ten_May + ".json")
+    function Show-OfficeLicenseRecordsLocal {
+        $showFull = Read-FullKeyConsentLocal
+        $records = @($snap.OfficeLicenses)
 
-        Write-Host "`nSelect export format (saving to $folder):" -ForegroundColor Cyan
-        Write-Host "  [1] Append to CSV inventory table (IT_Inventory_List.csv)"
-        Write-Host "  [2] Export detailed TXT report (Info_$($dataObj.Ten_May).txt)"
-        Write-Host "  [3] Export JSON file (Info_$($dataObj.Ten_May).json)"
-        $sub = Read-Host "Choice (1/2/3)"
-
-        switch ($sub) {
-            "1" {
-                [PSCustomObject]$dataObj | Export-Csv -Path $csvPath -Append -NoTypeInformation -Encoding UTF8
-                Write-Host "[+] Appended to CSV inventory: $csvPath" -ForegroundColor Green
-            }
-            "2" {
-                $dataObj.GetEnumerator() | ForEach-Object { "{0,-20}: {1}" -f $_.Key, $_.Value } | Out-File -FilePath $txtPath -Encoding UTF8
-                Write-Host "[+] Exported TXT report: $txtPath" -ForegroundColor Green
-            }
-            "3" {
-                $dataObj | ConvertTo-Json | Out-File -FilePath $jsonPath -Encoding UTF8
-                Write-Host "[+] Exported JSON: $jsonPath" -ForegroundColor Green
-            }
-            default { Write-Host "[!] Invalid selection." -ForegroundColor Red }
+        Write-Host "`n================ OFFICE LICENSE RECORDS =================" -ForegroundColor Green
+        if ($records.Count -eq 0) {
+            Write-Host "  not available (ospp.vbs not found or returned no licenses)"
+            Write-Host "=========================================================" -ForegroundColor Green
+            Pause-Screen
+            return
         }
+        $index = 0
+        foreach ($record in $records) {
+            $index++
+            $officeKey = if ($record.FullKeyCandidate) { $record.FullKeyCandidate } else { $record.OfficePartialProductKey }
+            Write-Host ("  {0}. {1}" -f $index, (Format-ValueLocal $record.OfficeLicenseName)) -ForegroundColor Cyan
+            Write-Host ("     Product        : {0}" -f (Format-ValueLocal $record.OfficeProductName))
+            Write-Host ("     Description    : {0}" -f (Format-ValueLocal $record.OfficeLicenseDescription))
+            Write-Host ("     Status         : {0}" -f (Format-ValueLocal $record.OfficeLicenseStatus))
+            Write-Host ("     Error Code     : {0}" -f (Format-ValueLocal $record.OfficeErrorCode))
+            Write-Host ("     Partial Key    : {0}" -f (Format-ValueLocal $record.OfficePartialProductKey))
+            $keyLabel = Format-KeyLocal $officeKey $showFull
+            if (-not $record.FullKeyCandidate -and $record.OfficePartialProductKey) { $keyLabel = "$keyLabel (partial only)" }
+            Write-Host ("     Product Key    : {0} (match: {1})" -f $keyLabel, (Format-ValueLocal $record.FullKeyMatchStatus)) -ForegroundColor Cyan
+            Write-Host ("     SKU ID         : {0}" -f (Format-ValueLocal $record.OfficeSkuId))
+            Write-Host ("     Version        : {0} ({1})" -f (Format-ValueLocal $record.OfficeVersion), (Format-ValueLocal $record.OfficeInstallType))
+            Write-Host ("     OSPP           : {0}" -f (Format-ValueLocal $record.OsppPath))
+        }
+        Write-Host "=========================================================" -ForegroundColor Green
+        Pause-Screen
+    }
+
+    function Export-InventoryLocal {
+        Write-Host "`nSelect export format:" -ForegroundColor Cyan
+        Write-Host "  CSV  - one row per license record (spreadsheet friendly)"
+        Write-Host "  JSON - full inventory tree"
+        Write-Host "  TXT  - human readable report"
+        $formatInput = [string](Read-Host "Format (CSV/JSON/TXT) [TXT]")
+        $format = if ([string]::IsNullOrWhiteSpace($formatInput)) { 'TXT' } else { $formatInput.Trim().ToUpperInvariant() }
+        if (@('CSV', 'JSON', 'TXT') -notcontains $format) {
+            Write-Host "[!] Invalid format '$formatInput'. Choose CSV, JSON or TXT." -ForegroundColor Red
+            Pause-Screen
+            return
+        }
+
+        $includeFullKeys = Read-FullKeyConsentLocal -Prompt "Include full product keys? (Y/N)"
+
+        $folder = [System.Environment]::GetFolderPath('Desktop')
+        if ([string]::IsNullOrWhiteSpace($folder)) { $folder = $env:TEMP }
+        $deviceName = $snap.Hardware.ComputerName -replace '[^\w.-]', '_'
+        if ([string]::IsNullOrWhiteSpace($deviceName)) { $deviceName = 'DEVICE' }
+        $path = Join-Path $folder ("TM-WinCare_Inventory_{0}_{1}.{2}" -f $deviceName, (Get-Date -Format 'yyyyMMdd_HHmmss'), $format.ToLowerInvariant())
+
+        try {
+            $written = Export-TMInventorySnapshot -Snapshot $snap -Format $format -Path $path -IncludeFullKeys:$includeFullKeys
+            $keyNote = if ($includeFullKeys) { 'full keys included' } else { 'keys masked' }
+            Write-Host "[+] Exported $format inventory ($keyNote): $written" -ForegroundColor Green
+        } catch {
+            Write-Host "[!] EXPORT FAILED: $($_.Exception.Message)" -ForegroundColor Red
+        }
+        Pause-Screen
     }
 
     function Send-ToGoogleSheetsLocal {
-        $pin = Read-Host "Enter secret security PIN to authorize sync"
-        $dataObj.Secret_PIN = $pin
+        $secure = Read-Host "Enter secret security PIN to authorize sync" -AsSecureString
+        $pin = if ($null -eq $secure) { '' } else { [System.Net.NetworkCredential]::new('', $secure).Password }
+        if ([string]::IsNullOrWhiteSpace($pin)) {
+            Write-Host "[!] Sync cancelled: an empty PIN is not allowed." -ForegroundColor Red
+            Pause-Screen
+            return
+        }
 
-        $note = Read-Host "`nEnter notes for this machine (Press Enter to skip)"
-        $dataObj.Ghi_Chu = $note
-        $payload = $dataObj | ConvertTo-Json -Compress
+        $requestId = [guid]::NewGuid().ToString()
+        $response = $null
+        $failure = $null
 
         Write-Host "[*] Syncing inventory data to Google Sheets..." -ForegroundColor Yellow
+        $env:TM_WINCARE_PIN = $pin
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            $res = Invoke-RestMethod -Uri $WEB_APP_URL -Method Post -Body ([System.Text.Encoding]::UTF8.GetBytes($payload)) -ContentType "text/plain; charset=utf-8"
-            if ($res.status -eq "updated") {
-                Write-Host "[+] SUCCESS! Overwritten record on row #$($res.row) for $($dataObj.Ten_May) in Google Sheets." -ForegroundColor Green
-            } elseif ($res.status -eq "inserted") {
-                Write-Host "[+] SUCCESS! Added new entry for $($dataObj.Ten_May) to Google Sheets." -ForegroundColor Green
-            } elseif ($res.status -eq "error") {
-                Write-Host "[!] GOOGLE APPS SCRIPT ERROR: $($res.message)" -ForegroundColor Red
-            } else {
-                Write-Host "[+] Sent data! Response: $($res | ConvertTo-Json -Compress)" -ForegroundColor Green
-            }
+            # Masked keys by default: full keys are never uploaded without consent.
+            $payload = New-TMSyncPayload -Snapshot $snap -RequestId $requestId
+            $json = $payload | ConvertTo-Json -Depth 12 -Compress
+            $response = Invoke-RestMethod -Uri $WEB_APP_URL -Method Post -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) -ContentType "text/plain; charset=utf-8"
         } catch {
-            Write-Host "[!] CONNECTION ERROR: $($_.Exception.Message)" -ForegroundColor Red
+            $failure = $_.Exception.Message
+        } finally {
+            Remove-Item Env:\TM_WINCARE_PIN -ErrorAction SilentlyContinue
         }
+
+        if ($failure) {
+            Write-Host "[!] SYNC ERROR: $failure" -ForegroundColor Red
+            Pause-Screen
+            return
+        }
+        if ($null -eq $response) {
+            Write-Host "[!] Sync failed: the server returned an empty response." -ForegroundColor Red
+            Pause-Screen
+            return
+        }
+        if ([string]$response.requestId -ne $requestId) {
+            Write-Host "[!] Sync failed: response requestId '$($response.requestId)' does not match the request sent." -ForegroundColor Red
+            Pause-Screen
+            return
+        }
+
+        $status = [string]$response.status
+        if ($status -ne 'inserted' -and $status -ne 'updated') {
+            $detail = if ($response.message) { [string]$response.message } else { "server status '$status'" }
+            Write-Host "[!] Sync failed: $detail." -ForegroundColor Red
+            Pause-Screen
+            return
+        }
+
+        $action = if ($status -eq 'inserted') { 'Added a new device entry' } else { 'Updated the existing device entry' }
+        Write-Host "[+] SUCCESS! $action ($(Format-ValueLocal $response.deviceAction)) for $($snap.Hardware.ComputerName)." -ForegroundColor Green
+        Write-Host ("    History row: {0} | License rows written: {1} | Schema: v{2}" -f (Format-ValueLocal $response.historyRow), (Format-ValueLocal $response.licenseRowsWritten), (Format-ValueLocal $response.schemaVersion))
+        Pause-Screen
     }
 
     function Open-GoogleFormLocal {
@@ -2111,81 +3108,93 @@ function Invoke-LicenseInventoryCheck {
         Write-Host "  [2] Open blank Google Form"
         $fChoice = Read-Host "Choice (1/2)"
 
+        $winKey = ''
+        foreach ($candidate in @($snap.WindowsKeys)) {
+            if ($candidate.IsCurrentInstalledKey) { $winKey = $candidate.FullKey; break }
+        }
+        if ([string]::IsNullOrWhiteSpace($winKey) -and $snap.Windows.PartialProductKey) {
+            $winKey = "XXXXX-$($snap.Windows.PartialProductKey)"
+        }
+        # The form is a URL that lives in browser history: masked unless empty.
+        if ($winKey) { $winKey = Mask-ProductKey -Key $winKey }
+
+        $officeNames = @($snap.OfficeLicenses | ForEach-Object { $_.OfficeProductName } | Where-Object { $_ } | Select-Object -Unique)
+        $officeKeyLines = @()
+        foreach ($record in @($snap.OfficeLicenses)) {
+            if ($record.OfficePartialProductKey) {
+                $officeKeyLines += (Mask-ProductKey -Key $record.OfficePartialProductKey)
+            }
+        }
+
         if ($fChoice -eq "1" -and $PREFILL_TEMPLATE -ne "") {
-            $note = Read-Host "Enter additional notes for Form (Press Enter to skip)"
+            $note = [string](Read-Host "Enter additional notes for Form (Press Enter to skip)")
             $url = $PREFILL_TEMPLATE
-            $url = $url.Replace("__TEN_MAY__", [uri]::EscapeDataString($dataObj.Ten_May))
-            $url = $url.Replace("__UUID__", [uri]::EscapeDataString($dataObj.UUID_Mainboard))
-            $url = $url.Replace("__MODEL__", [uri]::EscapeDataString($dataObj.Model_Mainboard))
-            $url = $url.Replace("__SERIAL__", [uri]::EscapeDataString($dataObj.Serial_Mainboard))
-            $url = $url.Replace("__WIN_VER__", [uri]::EscapeDataString($dataObj.Phien_Ban_Win))
-            $url = $url.Replace("__WIN_KEY__", [uri]::EscapeDataString($dataObj.Key_Win_5_Cuoi))
-            $url = $url.Replace("__OFF_VER__", [uri]::EscapeDataString($dataObj.Phien_Ban_Office))
-            $url = $url.Replace("__OFF_KEY__", [uri]::EscapeDataString($dataObj.Key_Office_5_Cuoi))
+            $url = $url.Replace("__TEN_MAY__", [uri]::EscapeDataString($snap.Hardware.ComputerName))
+            $url = $url.Replace("__UUID__", [uri]::EscapeDataString($snap.Hardware.SystemUuid))
+            $url = $url.Replace("__MODEL__", [uri]::EscapeDataString(("{0} {1}" -f $snap.Hardware.Manufacturer, $snap.Hardware.Model).Trim()))
+            $url = $url.Replace("__SERIAL__", [uri]::EscapeDataString($snap.Hardware.BaseboardSerial))
+            $url = $url.Replace("__WIN_VER__", [uri]::EscapeDataString($snap.Os.Caption))
+            $url = $url.Replace("__WIN_KEY__", [uri]::EscapeDataString($winKey))
+            $url = $url.Replace("__OFF_VER__", [uri]::EscapeDataString($(if ($officeNames.Count -gt 0) { $officeNames -join ' | ' } else { 'Not Installed' })))
+            $url = $url.Replace("__OFF_KEY__", [uri]::EscapeDataString($(if ($officeKeyLines.Count -gt 0) { $officeKeyLines -join ' | ' } else { 'N/A' })))
             $url = $url.Replace("__GHI_CHU__", [uri]::EscapeDataString($note))
 
             $regex = [regex]"Da\+kich\+hoat|Da%20kich%20hoat"
-            $url = $regex.Replace($url, [uri]::EscapeDataString($dataObj.Trang_Thai_Win), 1)
-            $url = $regex.Replace($url, [uri]::EscapeDataString($dataObj.Trang_Thai_Office), 1)
+            $url = $regex.Replace($url, [uri]::EscapeDataString($snap.Windows.LicenseStatusText), 1)
+            $url = $regex.Replace($url, [uri]::EscapeDataString((Format-OfficeStatusLocal)), 1)
 
-            Write-Host "[*] Opening Google Form (prefilled with device specs)..." -ForegroundColor Green
+            Write-Host "[*] Opening Google Form (prefilled with device specs, keys masked)..." -ForegroundColor Green
             Start-Process $url
         } else {
-            $clipText = "Computer: $($dataObj.Ten_May) | UUID: $($dataObj.UUID_Mainboard) | Main: $($dataObj.Model_Mainboard) | Serial: $($dataObj.Serial_Mainboard) | Win: $($dataObj.Phien_Ban_Win) ($($dataObj.Trang_Thai_Win) - $($dataObj.Key_Win_5_Cuoi)) | Office: $($dataObj.Phien_Ban_Office) ($($dataObj.Trang_Thai_Office) - $($dataObj.Key_Office_5_Cuoi))"
+            $clipText = "Computer: $($snap.Hardware.ComputerName) | UUID: $($snap.Hardware.SystemUuid) | Main: $($snap.Hardware.Manufacturer) $($snap.Hardware.Model) | Serial: $($snap.Hardware.BaseboardSerial) | Win: $($snap.Os.Caption) ($($snap.Windows.LicenseStatusText)) | Office: $(if ($officeNames.Count -gt 0) { $officeNames -join ' | ' } else { 'Not Installed' })"
             Set-Clipboard -Value $clipText
             Write-Host "[+] Copied device information summary to Clipboard!" -ForegroundColor Cyan
             Start-Process $GOOGLE_FORM_URL
         }
     }
 
+    Write-Host "`n[*] Scanning hardware, Windows and Office licensing..." -ForegroundColor Cyan
+    $snap = Get-TMInventorySnapshot
     Show-TerminalInfoLocal
 
     while ($true) {
-        Write-Host "`n==================== LICENSE & INVENTORY MENU ====================" -ForegroundColor Cyan
-        Write-Host "  [1] Display License & Hardware Information"
-        Write-Host "  [2] Export Data to File (CSV / TXT / JSON)"
-        Write-Host "  [3] Sync to Google Sheets (Direct API)"
-        Write-Host "  [4] Open Google Form (Prefilled with Machine Info)"
-        Write-Host "  [5] Open Google Sheets Inventory Spreadsheet"
-        Write-Host "  [6] Run All: Export CSV + Sync Google Sheets"
-        Write-Host "  [7] Activate Windows with Product Key (slmgr /ipk /ato)" -ForegroundColor Green
-        Write-Host "  [8] Activate Microsoft Office with Product Key (ospp.vbs)" -ForegroundColor Green
-        Write-Host "  [0] Return to Main Menu"
-        Write-Host "==================================================================" -ForegroundColor Cyan
-        $choice = Read-Host "Enter your choice (0-8)"
+        Write-Host "`n=============== LICENSE & IT INVENTORY MENU ===============" -ForegroundColor Cyan
+        Write-Host "[1] Scan Windows, Office & Hardware Inventory"
+        Write-Host "[2] View Detailed Windows License Records"
+        Write-Host "[3] View All Office License Records"
+        Write-Host "[4] Activate / Change Windows Product Key" -ForegroundColor Green
+        Write-Host "[5] Activate / Change Office Product Key" -ForegroundColor Green
+        Write-Host "[6] Remove Installed Windows Product Key"
+        Write-Host "[7] Remove Selected Office Product Key"
+        Write-Host "[8] Export Inventory (CSV / JSON / TXT)"
+        Write-Host "[9] Sync Inventory to Google Sheets"
+        Write-Host "[10] Open Google Sheets"
+        Write-Host "[11] Open Google Form (legacy)"
+        Write-Host "[0] Exit"
+        Write-Host "===========================================================" -ForegroundColor Cyan
+        $choice = Read-Host "Enter your choice (0-11)"
 
         switch ($choice) {
-            "1" { Show-TerminalInfoLocal }
-            "2" { Export-ToFileLocal }
-            "3" { Send-ToGoogleSheetsLocal }
-            "4" { Open-GoogleFormLocal }
-            "5" {
+            "1" {
+                Write-Host "`n[*] Rescanning hardware, Windows and Office licensing..." -ForegroundColor Cyan
+                $snap = Get-TMInventorySnapshot
+                Show-TerminalInfoLocal
+            }
+            "2" { Show-WindowsLicenseRecordsLocal }
+            "3" { Show-OfficeLicenseRecordsLocal }
+            "4" { Invoke-WindowsKeyActivation; Write-Host "[*] Run [1] to refresh the inventory after activation." -ForegroundColor DarkGray }
+            "5" { Invoke-OfficeKeyActivation; Write-Host "[*] Run [1] to refresh the inventory after activation." -ForegroundColor DarkGray }
+            "6" { [void](Invoke-UninstallWindowsKey); Write-Host "[*] Run [1] to refresh the inventory after removal." -ForegroundColor DarkGray }
+            "7" { [void](Invoke-UninstallOfficeKey); Write-Host "[*] Run [1] to refresh the inventory after removal." -ForegroundColor DarkGray }
+            "8" { Export-InventoryLocal }
+            "9" { Send-ToGoogleSheetsLocal }
+            "10" {
                 Write-Host "[*] Opening Google Sheets..." -ForegroundColor Green
                 Start-Process $GOOGLE_SHEET_URL
             }
-            "6" {
-                $folder = Get-ExportFolder
-                $csvPath = Join-Path $folder "IT_Inventory_List.csv"
-                [PSCustomObject]$dataObj | Export-Csv -Path $csvPath -Append -NoTypeInformation -Encoding UTF8
-                Write-Host "[+] Saved CSV record to: $csvPath" -ForegroundColor Green
-                Send-ToGoogleSheetsLocal
-            }
-            "7" {
-                if (Get-Command "Invoke-WindowsKeyActivation" -ErrorAction SilentlyContinue) {
-                    Invoke-WindowsKeyActivation
-                } else {
-                    Write-Host "[!] Activation module not loaded in standalone mode." -ForegroundColor Yellow
-                }
-            }
-            "8" {
-                if (Get-Command "Invoke-OfficeKeyActivation" -ErrorAction SilentlyContinue) {
-                    Invoke-OfficeKeyActivation
-                } else {
-                    Write-Host "[!] Activation module not loaded in standalone mode." -ForegroundColor Yellow
-                }
-            }
+            "11" { Open-GoogleFormLocal }
             "0" { return }
-            default { Write-Host "[!] Please select between 0 and 8." -ForegroundColor Yellow }
+            default { Write-Host "[!] Please select between 0 and 11." -ForegroundColor Yellow }
         }
     }
 }
@@ -3204,7 +4213,7 @@ function Invoke-RepairPipeline {
 
 function Export-MaintenanceReport {
     Write-SubHeader "EXPORT DISK & MAINTENANCE REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "MaintenanceReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
@@ -3226,6 +4235,702 @@ function Export-MaintenanceReport {
     Set-Content -Path $fullPath -Value $lines -Encoding UTF8 -Force
     Write-Success "Report exported to: $fullPath"
     Pause-Screen
+}
+
+
+# === SOURCE: src/Modules/WindowsUpdate/WindowsUpdate.ps1 ===
+# TM-WinCare - Windows Update Manager
+# Read-only state inspection, central-management detection, policy plans and the
+# audited apply/verify/restore flows. Plans only disable services/tasks or write
+# policy values; they never delete files.
+
+# TM-WinCare keeps a snapshot of the policy values it wrote, outside the policy
+# paths. A policy value that still matches this snapshot is ours, not an
+# administrator's, so a second run of the same mode is not refused as managed.
+$script:TMWindowsUpdateMarkerPath = "HKLM:\SOFTWARE\TM-WinCare\WindowsUpdate"
+
+function Get-TMWindowsUpdateOwnedPolicies {
+    $owned = @{}
+    try {
+        if (-not (Test-Path $script:TMWindowsUpdateMarkerPath)) { return $owned }
+        $props = Get-ItemProperty -Path $script:TMWindowsUpdateMarkerPath -ErrorAction Stop
+        foreach ($name in @("AUOptions", "NoAutoUpdate")) {
+            if ($null -ne $props.$name) { $owned[$name] = [int]$props.$name }
+        }
+    } catch {}
+    return $owned
+}
+
+function Save-TMWindowsUpdateOwnedPolicies {
+    param (
+        [object[]]$Registry,
+        [string]$TaskId
+    )
+    if (-not $Registry -or @($Registry).Count -eq 0) { return $true }
+    try {
+        New-Item -Path $script:TMWindowsUpdateMarkerPath -Force | Out-Null
+        foreach ($entry in @($Registry)) {
+            Set-ItemProperty -Path $script:TMWindowsUpdateMarkerPath -Name $entry.Name -Value ([int]$entry.Value) -Type DWord -ErrorAction Stop
+        }
+        Set-ItemProperty -Path $script:TMWindowsUpdateMarkerPath -Name "TaskId" -Value "$TaskId" -ErrorAction Stop
+        Set-ItemProperty -Path $script:TMWindowsUpdateMarkerPath -Name "AppliedAt" -Value (Get-Date).ToString("o") -ErrorAction Stop
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Clear-TMWindowsUpdateOwnedPolicies {
+    try {
+        if (Test-Path $script:TMWindowsUpdateMarkerPath) {
+            Remove-Item -Path $script:TMWindowsUpdateMarkerPath -Recurse -Force -ErrorAction Stop
+        }
+    } catch {}
+}
+
+function Test-TMWindowsUpdatePolicyOwned {
+    param (
+        [object]$State,
+        [string]$Name
+    )
+    if (-not $State.PSObject.Properties["OwnedPolicies"]) { return $false }
+    $owned = $State.OwnedPolicies
+    if (-not ($owned -is [System.Collections.IDictionary]) -or -not $owned.Contains($Name)) { return $false }
+    $current = switch ($Name) {
+        "AUOptions" { $State.AUOptions }
+        "NoAutoUpdate" { $State.NoAutoUpdate }
+        default { return $false }
+    }
+    return ($null -ne $current -and [int]$current -eq [int]$owned[$Name])
+}
+
+function Get-TMWindowsUpdateState {
+    $state = [PSCustomObject]@{
+        Edition = ""
+        Build = 0
+        PartOfDomain = $false
+        WsusServer = ""
+        MdmManaged = $false
+        NoAutoUpdate = 0
+        AUOptions = 0
+        PauseStartTime = ""
+        PauseExpiryTime = ""
+        PoliciesPresent = @()
+        OwnedPolicies = @{}
+        Services = @()
+        Tasks = @()
+    }
+
+    $wuPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
+    $auPath = "$wuPath\AU"
+
+    try {
+        $cv = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue
+        if ($cv) {
+            $state.Edition = "$($cv.EditionID)"
+            if ($cv.CurrentBuild) { $state.Build = [int]$cv.CurrentBuild }
+        }
+    } catch {}
+
+    try {
+        $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction SilentlyContinue
+        if ($cs) { $state.PartOfDomain = [bool]$cs.PartOfDomain }
+    } catch {}
+
+    try {
+        $wu = Get-ItemProperty -Path $wuPath -ErrorAction SilentlyContinue
+        if ($wu -and $wu.WUServer) { $state.WsusServer = "$($wu.WUServer)" }
+    } catch {}
+
+    try {
+        if (Test-Path "HKLM:\SOFTWARE\Microsoft\Enrollments") {
+            $enrollments = Get-ChildItem -Path "HKLM:\SOFTWARE\Microsoft\Enrollments" -ErrorAction SilentlyContinue
+            foreach ($e in $enrollments) {
+                $props = Get-ItemProperty -Path $e.PSPath -ErrorAction SilentlyContinue
+                # ProviderID/UPN separates real MDM enrolment from stale provisioning keys.
+                if ($props -and $props.EnrollmentState -eq 1 -and ($props.ProviderID -or $props.UPN)) {
+                    $state.MdmManaged = $true
+                    break
+                }
+            }
+        }
+    } catch {}
+
+    try {
+        $au = Get-ItemProperty -Path $auPath -ErrorAction SilentlyContinue
+        if ($au) {
+            if ($null -ne $au.NoAutoUpdate) { $state.NoAutoUpdate = [int]$au.NoAutoUpdate }
+            if ($null -ne $au.AUOptions) { $state.AUOptions = [int]$au.AUOptions }
+        }
+    } catch {}
+
+    try {
+        $ux = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings" -ErrorAction SilentlyContinue
+        if ($ux) {
+            if ($ux.PauseUpdatesStartTime) { $state.PauseStartTime = "$($ux.PauseUpdatesStartTime)" }
+            if ($ux.PauseUpdatesExpiryTime) { $state.PauseExpiryTime = "$($ux.PauseUpdatesExpiryTime)" }
+        }
+    } catch {}
+
+    $policies = @()
+    foreach ($path in @($wuPath, $auPath)) {
+        try {
+            $props = Get-ItemProperty -Path $path -ErrorAction SilentlyContinue
+            if ($props) {
+                $policies += @($props.PSObject.Properties | Where-Object { $_.Name -notlike "PS*" } | ForEach-Object { $_.Name })
+            }
+        } catch {}
+    }
+    $state.PoliciesPresent = @($policies | Select-Object -Unique)
+    $state.OwnedPolicies = Get-TMWindowsUpdateOwnedPolicies
+
+    $services = @()
+    foreach ($name in @("wuauserv", "BITS", "UsoSvc")) {
+        try {
+            $svc = Get-Service -Name $name -ErrorAction Stop
+            $startMode = ""
+            try {
+                $cim = Get-CimInstance -ClassName Win32_Service -Filter "Name='$name'" -ErrorAction SilentlyContinue
+                if ($cim) { $startMode = "$($cim.StartMode)" }
+            } catch {}
+            $services += [PSCustomObject]@{
+                Name = $svc.Name
+                StartMode = $startMode
+                Status = "$($svc.Status)"
+            }
+        } catch {}
+    }
+    $state.Services = @($services)
+
+    $tasks = @()
+    $taskPaths = @(
+        "\Microsoft\Windows\WindowsUpdate\Scheduled Start",
+        "\Microsoft\Windows\UpdateOrchestrator\Schedule Scan",
+        "\Microsoft\Windows\UpdateOrchestrator\Schedule Scan Static Task",
+        "\Microsoft\Windows\UpdateOrchestrator\USO_UxBroker"
+    )
+    foreach ($fullPath in $taskPaths) {
+        $taskName = Split-Path -Path $fullPath -Leaf
+        $taskFolder = Split-Path -Path $fullPath -Parent
+        if (-not $taskFolder.EndsWith("\")) { $taskFolder = "$taskFolder\" }
+        try {
+            $task = Get-ScheduledTask -TaskPath $taskFolder -TaskName $taskName -ErrorAction Stop
+            $tasks += [PSCustomObject]@{
+                Path = $taskFolder
+                Name = $taskName
+                Enabled = [bool]$task.Settings.Enabled
+            }
+        } catch {}
+    }
+    $state.Tasks = @($tasks)
+
+    return $state
+}
+
+function Test-TMWindowsUpdateCentrallyManaged {
+    param (
+        [object]$State
+    )
+    $reason = ""
+    $selfManaged = $false
+    $ownedReason = ""
+    if ($State.PartOfDomain) {
+        $reason = "Computer is domain-joined"
+    } elseif ($State.WsusServer) {
+        $reason = "WSUS server configured: $($State.WsusServer)"
+    } elseif ($State.MdmManaged) {
+        $reason = "Device is MDM managed"
+    } elseif ($State.PoliciesPresent -and @($State.PoliciesPresent).Count -gt 0) {
+        $parts = @()
+        $ownedNames = @()
+        foreach ($name in @($State.PoliciesPresent)) {
+            if (Test-TMWindowsUpdatePolicyOwned -State $State -Name $name) {
+                $ownedNames += $name
+            } elseif ($name -eq "AUOptions") {
+                $parts += "AUOptions=$($State.AUOptions)"
+            } elseif ($name -eq "NoAutoUpdate") {
+                $parts += "NoAutoUpdate=$($State.NoAutoUpdate)"
+            } else {
+                $parts += $name
+            }
+        }
+        if ($parts.Count -gt 0) {
+            $reason = "Windows Update policies present: $($parts -join ', ') (not set by TM-WinCare; Group Policy, WSUS or MDM owns them)"
+        } elseif ($ownedNames.Count -gt 0) {
+            $selfManaged = $true
+            $ownedReason = "Windows Update policies match the TM-WinCare snapshot ($($ownedNames -join ', ')); run [7] to restore the previous values"
+        }
+    }
+
+    return [PSCustomObject]@{
+        Managed = [bool]($reason -ne "")
+        Reason = $reason
+        SelfManaged = [bool]$selfManaged
+        OwnedReason = $ownedReason
+    }
+}
+
+function Get-TMWindowsUpdatePlan {
+    param (
+        [ValidateSet("Recommended", "DisableAutomatic", "Advanced")]
+        [string]$Mode = "Recommended"
+    )
+
+    $wuPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
+    $auPath = "$wuPath\AU"
+
+    $registry = @()
+    $services = @()
+    $tasks = @()
+
+    switch ($Mode) {
+        "Recommended" {
+            # Keep automatic security updates ON: auto-download and scheduled install.
+            $registry = @(
+                [PSCustomObject]@{ Path = $auPath; Name = "AUOptions"; Value = 4 },
+                [PSCustomObject]@{ Path = $auPath; Name = "NoAutoUpdate"; Value = 0 }
+            )
+        }
+        "DisableAutomatic" {
+            $registry = @(
+                [PSCustomObject]@{ Path = $auPath; Name = "NoAutoUpdate"; Value = 1 },
+                [PSCustomObject]@{ Path = $auPath; Name = "AUOptions"; Value = 1 }
+            )
+        }
+        "Advanced" {
+            $services = @(
+                [PSCustomObject]@{ Name = "wuauserv"; StartMode = "Disabled" },
+                [PSCustomObject]@{ Name = "BITS"; StartMode = "Disabled" },
+                [PSCustomObject]@{ Name = "UsoSvc"; StartMode = "Disabled" }
+            )
+            $tasks = @(
+                [PSCustomObject]@{ Path = "\Microsoft\Windows\WindowsUpdate\"; Name = "Scheduled Start"; Enabled = $false },
+                [PSCustomObject]@{ Path = "\Microsoft\Windows\UpdateOrchestrator\"; Name = "Schedule Scan"; Enabled = $false },
+                [PSCustomObject]@{ Path = "\Microsoft\Windows\UpdateOrchestrator\"; Name = "Schedule Scan Static Task"; Enabled = $false },
+                [PSCustomObject]@{ Path = "\Microsoft\Windows\UpdateOrchestrator\"; Name = "USO_UxBroker"; Enabled = $false }
+            )
+        }
+    }
+
+    return [PSCustomObject]@{
+        Mode = $Mode
+        Registry = @($registry)
+        Services = @($services)
+        Tasks = @($tasks)
+    }
+}
+
+function Test-TMWindowsUpdatePlanApplied {
+    param (
+        [object]$Plan,
+        [object]$State
+    )
+
+    $mismatches = @()
+
+    foreach ($item in @($Plan.Registry)) {
+        $current = $null
+        if ($State.PSObject.Properties[$item.Name]) { $current = $State.$($item.Name) }
+        if ($null -eq $current -or "$current" -ne "$($item.Value)") {
+            $mismatches += $item.Name
+        }
+    }
+
+    foreach ($item in @($Plan.Services)) {
+        $observed = @($State.Services | Where-Object { $_.Name -eq $item.Name })
+        $svc = $observed | Select-Object -First 1
+        if (-not $svc -or "$($svc.StartMode)" -ne "$($item.StartMode)") {
+            $mismatches += $item.Name
+        }
+    }
+
+    foreach ($item in @($Plan.Tasks)) {
+        $observed = @($State.Tasks | Where-Object { $_.Path -eq $item.Path -and $_.Name -eq $item.Name })
+        $task = $observed | Select-Object -First 1
+        if (-not $task -or [bool]$task.Enabled -ne [bool]$item.Enabled) {
+            $mismatches += $item.Name
+        }
+    }
+
+    return [PSCustomObject]@{
+        Applied = ($mismatches.Count -eq 0)
+        Mismatches = ($mismatches -join ", ")
+    }
+}
+
+function Get-TMWindowsUpdateBackupCandidates {
+    param (
+        [object[]]$Backups
+    )
+    if ($null -eq $Backups) { $Backups = @(Get-TMBackupList) }
+
+    return @($Backups | Where-Object { $_.TaskId -like "WU_*" } |
+        Where-Object { -not $_.Path -or -not (Test-Path (Join-Path $_.Path ".restored")) } |
+        Sort-Object -Property Id -Descending)
+}
+
+function Get-TMWindowsUpdateBackup {
+    param (
+        [object[]]$Backups
+    )
+    $candidates = @(Get-TMWindowsUpdateBackupCandidates -Backups $Backups)
+    if ($candidates.Count -eq 0) { return $null }
+    return $candidates[0]
+}
+
+function Select-TMWindowsUpdateApplicablePlan {
+    param (
+        [object]$Plan,
+        [object]$State
+    )
+
+    $services = @()
+    foreach ($entry in @($Plan.Services)) {
+        if (@($State.Services | Where-Object { $_.Name -eq $entry.Name }).Count -gt 0) { $services += $entry }
+    }
+
+    $tasks = @()
+    foreach ($entry in @($Plan.Tasks)) {
+        if (@($State.Tasks | Where-Object { $_.Path -eq $entry.Path -and $_.Name -eq $entry.Name }).Count -gt 0) { $tasks += $entry }
+    }
+
+    return [PSCustomObject]@{
+        Mode = $Plan.Mode
+        Registry = @($Plan.Registry)
+        Services = @($services)
+        Tasks = @($tasks)
+    }
+}
+
+function Test-TMWindowsUpdateRestoreApplied {
+    param (
+        [object]$Manifest,
+        [object]$State
+    )
+
+    $mismatches = @()
+
+    foreach ($item in @($Manifest.registry)) {
+        if (-not $item.name) { continue }
+        if (-not $State.PSObject.Properties[$item.name]) { continue }
+        $current = $State.$($item.name)
+        if ([bool]$item.existed) {
+            if ($item.name -eq "AUOptions" -or $item.name -eq "NoAutoUpdate") {
+                if ($null -eq $current -or [int]$current -ne [int]$item.oldValue) { $mismatches += $item.name }
+            } elseif ("$current" -ne "$($item.oldValue)") {
+                $mismatches += $item.name
+            }
+        } elseif ($null -ne $current -and "$current" -ne "0") {
+            $mismatches += $item.name
+        }
+    }
+
+    foreach ($item in @($Manifest.services)) {
+        $observed = @($State.Services | Where-Object { $_.Name -eq $item.name }) | Select-Object -First 1
+        if (-not $observed -or "$($observed.StartMode)" -ne "$($item.startMode)") { $mismatches += $item.name }
+    }
+
+    foreach ($item in @($Manifest.tasks)) {
+        $observed = @($State.Tasks | Where-Object { $_.Path -eq $item.path -and $_.Name -eq $item.name }) | Select-Object -First 1
+        if (-not $observed -or [bool]$observed.Enabled -ne [bool]$item.enabled) { $mismatches += $item.name }
+    }
+
+    return [PSCustomObject]@{
+        Applied = ($mismatches.Count -eq 0)
+        Mismatches = ($mismatches -join ", ")
+    }
+}
+
+function Show-TMWindowsUpdateStateSummary {
+    param (
+        [object]$State
+    )
+
+    $edition = if ($State.Edition) { $State.Edition } else { "unknown" }
+    Write-Host ("  Edition / Build    : {0} (build {1})" -f $edition, $State.Build)
+    Write-Host ("  Domain joined      : {0}" -f $State.PartOfDomain)
+    Write-Host ("  WSUS server        : {0}" -f $(if ($State.WsusServer) { $State.WsusServer } else { "not configured" }))
+    Write-Host ("  MDM managed        : {0}" -f $State.MdmManaged)
+
+    $managed = Test-TMWindowsUpdateCentrallyManaged -State $State
+    if ($managed.Managed) {
+        Write-Host ("  Central management : {0}" -f $managed.Reason) -ForegroundColor Yellow
+    } elseif ($managed.SelfManaged) {
+        Write-Host ("  Central management : {0}" -f $managed.OwnedReason) -ForegroundColor Green
+    } else {
+        Write-Host "  Central management : not detected"
+    }
+
+    $policies = @($State.PoliciesPresent)
+    Write-Host ("  Update policies    : {0}" -f $(if ($policies.Count -gt 0) { $policies -join ", " } else { "none" }))
+    Write-Host ("  NoAutoUpdate / AUOptions : {0} / {1}" -f $State.NoAutoUpdate, $State.AUOptions)
+
+    if ($State.PauseStartTime -or $State.PauseExpiryTime) {
+        Write-Host ("  Pause start        : {0}" -f $(if ($State.PauseStartTime) { $State.PauseStartTime } else { "not set" }))
+        Write-Host ("  Pause expiry       : {0}" -f $(if ($State.PauseExpiryTime) { $State.PauseExpiryTime } else { "not set" }))
+    } else {
+        Write-Host "  Pause              : not paused"
+    }
+
+    Write-Host "  Services:" -ForegroundColor Cyan
+    if (@($State.Services).Count -eq 0) {
+        Write-Host "    (none detected)"
+    }
+    foreach ($svc in @($State.Services)) {
+        Write-Host ("    {0} - startup: {1}, status: {2}" -f $svc.Name, $svc.StartMode, $svc.Status)
+    }
+
+    Write-Host "  Scheduled tasks:" -ForegroundColor Cyan
+    if (@($State.Tasks).Count -eq 0) {
+        Write-Host "    (none detected)"
+    }
+    foreach ($task in @($State.Tasks)) {
+        Write-Host ("    {0}{1} - enabled: {2}" -f $task.Path, $task.Name, $task.Enabled)
+    }
+}
+
+function Show-TMWindowsUpdateAudit {
+    Write-SubHeader "WINDOWS UPDATE - READ-ONLY AUDIT"
+    Show-TMWindowsUpdateStateSummary -State (Get-TMWindowsUpdateState)
+    Write-Host "No changes made." -ForegroundColor Green
+}
+
+function Invoke-TMWindowsUpdatePause {
+    $state = Get-TMWindowsUpdateState
+    if ($state.PauseStartTime -or $state.PauseExpiryTime) {
+        Write-Host ("  Pause start  : {0}" -f $(if ($state.PauseStartTime) { $state.PauseStartTime } else { "not set" }))
+        Write-Host ("  Pause expiry : {0}" -f $(if ($state.PauseExpiryTime) { $state.PauseExpiryTime } else { "not set" }))
+    } else {
+        Write-Host "  Updates are not currently paused."
+    }
+    Write-InfoMessage "Opening Windows Update settings. Pause updates from that page - TM-WinCare does not write pause values."
+    Write-InfoMessage "No changes made by TM-WinCare."
+    Start-Process "ms-settings:windowsupdate"
+}
+
+function Invoke-TMWindowsUpdatePlan {
+    param (
+        [string]$Mode,
+        [string]$TaskId,
+        [string]$TaskName,
+        [string]$ImpactDescription,
+        [string]$RiskLevel
+    )
+
+    if (-not (Assert-Admin $TaskName)) { return $false }
+
+    $state = Get-TMWindowsUpdateState
+    $managed = Test-TMWindowsUpdateCentrallyManaged -State $state
+    if ($managed.Managed) {
+        Write-ErrorMessage "Windows Update is centrally managed: $($managed.Reason). Nothing was changed."
+        Write-InfoMessage "If these values were set by TM-WinCare, run [7] Restore Windows Update Defaults first; if they come from Group Policy, WSUS or MDM, this mode is unavailable on this machine."
+        return $false
+    }
+
+    $plan = Get-TMWindowsUpdatePlan -Mode $Mode
+    if (-not (Confirm-Action -TaskName $TaskName -ImpactDescription $ImpactDescription -RiskLevel $RiskLevel)) {
+        Write-SkipMessage "$TaskName cancelled by user."
+        return $false
+    }
+
+    $applicable = Select-TMWindowsUpdateApplicablePlan -Plan $plan -State $state
+    foreach ($entry in @($plan.Services)) {
+        if (@($applicable.Services | Where-Object { $_.Name -eq $entry.Name }).Count -eq 0) {
+            Write-InfoMessage "Skipping service $($entry.Name): not present on this machine and therefore already not running."
+        }
+    }
+    foreach ($entry in @($plan.Tasks)) {
+        if (@($applicable.Tasks | Where-Object { $_.Path -eq $entry.Path -and $_.Name -eq $entry.Name }).Count -eq 0) {
+            Write-InfoMessage "Skipping task $($entry.Path)$($entry.Name): not present on this machine and therefore already not running."
+        }
+    }
+    $plan = $applicable
+
+    $session = New-TMBackupSession -TaskId $TaskId -Description "Backup prior to $TaskName"
+    $backupFailed = $false
+    foreach ($entry in @($plan.Registry)) {
+        if (-not (Backup-RegistryValue -Session $session -Path $entry.Path -Name $entry.Name)) { $backupFailed = $true }
+    }
+    foreach ($entry in @($plan.Services)) {
+        if (-not (Backup-ServiceState -Session $session -ServiceName $entry.Name)) { $backupFailed = $true }
+    }
+    foreach ($entry in @($plan.Tasks)) {
+        if (-not (Backup-ScheduledTaskState -Session $session -TaskPath $entry.Path -TaskName $entry.Name)) { $backupFailed = $true }
+    }
+    if ($backupFailed) {
+        try { Remove-Item -Path $session.Directory -Recurse -Force } catch {}
+        Write-ErrorMessage "Backup incomplete. Nothing was applied."
+        return $false
+    }
+
+    $backupId = Save-TMBackupSession -Session $session
+    if ($null -eq $backupId) {
+        try { Remove-Item -Path $session.Directory -Recurse -Force } catch {}
+        Write-ErrorMessage "Backup could not be saved. Nothing was applied."
+        return $false
+    }
+
+    $appliedRegistry = @()
+    foreach ($entry in @($plan.Registry)) {
+        try {
+            New-Item -Path $entry.Path -Force | Out-Null
+            Set-ItemProperty -Path $entry.Path -Name $entry.Name -Value $entry.Value -Type DWord -ErrorAction Stop
+            Write-Success "Set $($entry.Name) = $($entry.Value)"
+            $appliedRegistry += $entry
+        } catch {
+            Write-ErrorMessage "Failed to set $($entry.Name): $($_.Exception.Message)"
+        }
+    }
+    # Record the values TM-WinCare wrote, so a second run of the same mode is
+    # allowed while a policy changed by someone else still blocks changes.
+    if (@($appliedRegistry).Count -gt 0 -and -not (Save-TMWindowsUpdateOwnedPolicies -Registry $appliedRegistry -TaskId $TaskId)) {
+        Write-WarningMessage "Could not record the TM-WinCare policy snapshot. A later run may report these policies as centrally managed."
+    }
+    foreach ($entry in @($plan.Services)) {
+        try {
+            Stop-Service -Name $entry.Name -Force -ErrorAction Stop
+            Set-Service -Name $entry.Name -StartupType $entry.StartMode -ErrorAction Stop
+            Write-Success "Service $($entry.Name) stopped and set to $($entry.StartMode)"
+        } catch {
+            Write-ErrorMessage "Failed to update service $($entry.Name): $($_.Exception.Message)"
+        }
+    }
+    foreach ($entry in @($plan.Tasks)) {
+        try {
+            Disable-ScheduledTask -TaskPath $entry.Path -TaskName $entry.Name -ErrorAction Stop | Out-Null
+            Write-Success "Disabled task $($entry.Path)$($entry.Name)"
+        } catch {
+            Write-ErrorMessage "Failed to disable task $($entry.Path)$($entry.Name): $($_.Exception.Message)"
+        }
+    }
+
+    $verify = Test-TMWindowsUpdatePlanApplied -Plan $plan -State (Get-TMWindowsUpdateState)
+    if ($verify.Applied) {
+        Write-Host "[+] verified: $TaskName applied and observed." -ForegroundColor Green
+        return $true
+    }
+    foreach ($mismatch in ($verify.Mismatches -split ", ")) {
+        Write-ErrorMessage "Mismatch: $mismatch"
+    }
+    Write-InfoMessage "Roll back with [7] Restore Windows Update Defaults (backup $backupId)."
+    return $false
+}
+
+function Invoke-TMWindowsUpdateRecommended {
+    return Invoke-TMWindowsUpdatePlan -Mode "Recommended" -TaskId "WU_RECOMMENDED" `
+        -TaskName "Recommended Update Configuration" `
+        -ImpactDescription "Keep automatic security updates enabled (AUOptions=4, NoAutoUpdate=0). A rollback snapshot is created first." `
+        -RiskLevel "medium"
+}
+
+function Disable-TMWindowsAutomaticUpdates {
+    Write-WarningMessage "Disabling automatic updates stops normal security and quality patch delivery until updates are restored."
+    return Invoke-TMWindowsUpdatePlan -Mode "DisableAutomatic" -TaskId "WU_DISABLE_AUTO" `
+        -TaskName "Disable Automatic Updates (Advanced)" `
+        -ImpactDescription "Set NoAutoUpdate=1 and AUOptions=1. Automatic security updates stop until restored. A rollback snapshot is created first." `
+        -RiskLevel "high"
+}
+
+function Disable-TMWindowsUpdateAdvanced {
+    Write-WarningMessage "Disabling Windows Update stops normal security and quality patch delivery until updates are restored."
+    return Invoke-TMWindowsUpdatePlan -Mode "Advanced" -TaskId "WU_DISABLE_ADVANCED" `
+        -TaskName "Disable Windows Update (Temporary / High Risk)" `
+        -ImpactDescription "Stop and disable wuauserv, BITS and UsoSvc, and disable the four Windows Update scheduled tasks. This is temporary; restore with [7]. No files are deleted." `
+        -RiskLevel "high"
+}
+
+function Restore-TMWindowsUpdateDefaults {
+    $backup = Get-TMWindowsUpdateBackup
+    if ($null -eq $backup) {
+        Write-WarningMessage "No TM-WinCare Windows Update backup found. Nothing to restore."
+        return $false
+    }
+
+    Write-InfoMessage "Newest Windows Update backup: $($backup.Id) ($($backup.Description))"
+    if (-not (Confirm-Action -TaskName "Restore Windows Update Defaults" -ImpactDescription "Roll back the registry, service and scheduled-task state captured in backup $($backup.Id)." -RiskLevel "high")) {
+        Write-SkipMessage "Restore cancelled by user."
+        return $false
+    }
+
+    if (-not (Invoke-TMRollback -BackupId $backup.Id)) {
+        Write-ErrorMessage "Restore failed for backup $($backup.Id)."
+        return $false
+    }
+
+    $state = Get-TMWindowsUpdateState
+    Show-TMWindowsUpdateStateSummary -State $state
+
+    $manifest = $null
+    try {
+        $manifest = Get-Content -Path (Join-Path $backup.Path "manifest.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {}
+    if ($null -eq $manifest) {
+        Write-ErrorMessage "Could not read the manifest for backup $($backup.Id); restore was not verified."
+        return $false
+    }
+
+    $verify = Test-TMWindowsUpdateRestoreApplied -Manifest $manifest -State $state
+    if (-not $verify.Applied) {
+        foreach ($mismatch in ($verify.Mismatches -split ", ")) {
+            Write-ErrorMessage "Mismatch: $mismatch"
+        }
+        Write-ErrorMessage "Restore verification failed for backup $($backup.Id)."
+        return $false
+    }
+
+    # The recorded policies were just rolled back, so they are no longer ours.
+    Clear-TMWindowsUpdateOwnedPolicies
+
+    if ($backup.Path) {
+        try { New-Item -ItemType File -Path (Join-Path $backup.Path ".restored") -Force | Out-Null } catch {}
+    }
+    Write-Host "[+] verified: Windows Update settings restored from $($backup.Id)." -ForegroundColor Green
+    Write-InfoMessage "Restore returns only the values TM-WinCare changed; other settings were not touched."
+
+    $remaining = @(Get-TMWindowsUpdateBackupCandidates)
+    if ($remaining.Count -gt 0) {
+        Write-InfoMessage "$($remaining.Count) older Windows Update snapshot(s) remain. Run [7] again to step further back."
+    } else {
+        Write-InfoMessage "No older Windows Update snapshots remain."
+    }
+    return $true
+}
+
+function Show-TMWindowsUpdateMenu {
+    while ($true) {
+        Write-Header "WINDOWS UPDATE MANAGER"
+        Write-WarningMessage "Disabling updates stops security and quality patches. [7] restores the previous defaults."
+        Write-Host "[1] Audit Windows Update Status"
+        Write-Host "[2] Open Windows Update Settings"
+        Write-Host "[3] Pause Updates / Manage Pause Period"
+        Write-Host "[4] Recommended Update Configuration"
+        Write-Host "[5] Disable Automatic Updates (Advanced)"
+        Write-Host "[6] Disable Windows Update (Temporary / High Risk)"
+        Write-Host "[7] Restore Windows Update Defaults"
+        Write-Host "[8] View Policies, Services & Scheduled Tasks"
+        Write-Host "[0] Back"
+        $choice = [string](Read-Host "Enter your choice (0-8)")
+
+        try {
+            switch ($choice.Trim()) {
+                "1" { Show-TMWindowsUpdateAudit }
+                "2" {
+                    Write-InfoMessage "Opening Windows Update settings. No changes made by TM-WinCare."
+                    Start-Process "ms-settings:windowsupdate"
+                }
+                "3" { Invoke-TMWindowsUpdatePause }
+                "4" { [void](Invoke-TMWindowsUpdateRecommended) }
+                "5" { [void](Disable-TMWindowsAutomaticUpdates) }
+                "6" { [void](Disable-TMWindowsUpdateAdvanced) }
+                "7" { [void](Restore-TMWindowsUpdateDefaults) }
+                "8" { Show-TMWindowsUpdateAudit }
+                "0" { return }
+                default { Write-WarningMessage "Please select between 0 and 8." }
+            }
+        } catch {
+            Write-ErrorMessage "Action failed: $($_.Exception.Message)"
+        }
+    }
 }
 
 
@@ -3438,7 +5143,7 @@ function Show-FirewallSharingRules {
 
 function Export-NetworkReport {
     Write-SubHeader "EXPORT NETWORK DIAGNOSTIC REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "NetworkReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
@@ -3774,7 +5479,7 @@ function Show-PrinterAccessDeniedGuide {
 
 function Export-PrinterReport {
     Write-SubHeader "EXPORT PRINTER CONFIGURATION REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "PrinterReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 
@@ -4558,7 +6263,7 @@ function Show-BackupDetails {
 
 # === MAIN ENTRY POINT ===
 # TM-WinCare - Main Entry Point
-# TM-WinCare – Windows Optimization & Maintenance Toolkit v1.2
+# TM-WinCare – Windows Optimization & Maintenance Toolkit v1.3.0
 # Adheres to Section 4.1, 9, 10 of TM-WinCare-Architecture-v1.2.md
 
 # 1. Bootstrap Core & UI
@@ -4594,10 +6299,11 @@ function Start-TMApplication {
         Write-Host "  [10] " -ForegroundColor Cyan -NoNewline; Write-Host "Accounts & Access Management" -ForegroundColor White
         Write-Host "  [11] " -ForegroundColor Cyan -NoNewline; Write-Host "Quick Diagnostic Commands" -ForegroundColor White
         Write-Host "  [12] " -ForegroundColor Cyan -NoNewline; Write-Host "Backup & State Restore" -ForegroundColor White
+        Write-Host "  [13] " -ForegroundColor Cyan -NoNewline; Write-Host "Windows Update Management" -ForegroundColor White
         Write-Host "  [ 0] " -ForegroundColor Yellow -NoNewline; Write-Host "Exit" -ForegroundColor Yellow
         Write-Host "=========================================================" -ForegroundColor Cyan
 
-        $sel = Read-MenuSelection -PromptText "Select an option" -Min 0 -Max 12
+        $sel = Read-MenuSelection -PromptText "Select an option" -Min 0 -Max 13
         switch ($sel) {
             1  { Show-TMDashboard }
             2  { Show-TMPostInstallMenu }
@@ -4611,6 +6317,7 @@ function Start-TMApplication {
             10 { Show-TMAccountsMenu }
             11 { Show-TMQuickCommandsMenu }
             12 { Show-TMBackupMenu }
+            13 { Show-TMWindowsUpdateMenu }
             0  {
                 Write-InfoMessage "Thank you for using TM-WinCare. Goodbye!"
                 Write-TMLog -TaskId "EXIT" -TaskName "Exit Application" -Status "Info" -Message "Normal exit"

@@ -1,4 +1,4 @@
-# TM-WinCare - State Backup & Rollback Engine
+﻿# TM-WinCare - State Backup & Rollback Engine
 # Adheres to Section 8 of TM-WinCare-Architecture-v1.2.md
 
 $script:BackupDirectory = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../Backups" } else { Join-Path $env:SystemDrive "TM-WinCare\Backups" }
@@ -22,10 +22,12 @@ function New-TMBackupSession {
         taskId = $TaskId
         description = $Description
         createdAt = (Get-Date).ToString("o")
+        osBuild = [System.Environment]::OSVersion.Version.ToString()
         machine = [System.Environment]::MachineName
         user = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName)"
         registry = @()
         services = @()
+        tasks = @()
     }
 
     return [PSCustomObject]@{
@@ -91,6 +93,30 @@ function Backup-ServiceState {
         return $true
     } catch {
         Write-ErrorMessage "Unable to backup service state for $ServiceName : $($_.Exception.Message)"
+        return $false
+    }
+}
+
+function Backup-ScheduledTaskState {
+    param (
+        [PSCustomObject]$Session,
+        [string]$TaskPath,
+        [string]$TaskName
+    )
+    try {
+        $task = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop
+        $Session.Manifest.tasks += [ordered]@{
+            path = $TaskPath
+            name = $TaskName
+            enabled = [bool]$task.Settings.Enabled
+        }
+        return $true
+    } catch {
+        $stillExists = $null
+        try { $stillExists = Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue } catch {}
+        if ($stillExists) {
+            Write-ErrorMessage "Unable to backup task state for $TaskPath$TaskName : $($_.Exception.Message)"
+        }
         return $false
     }
 }

@@ -1574,3 +1574,12 @@ Các action tối ưu phải ưu tiên hướng dẫn chính thức của Micros
 - [Microsoft Learn – Windows Search performance troubleshooting](https://learn.microsoft.com/en-us/troubleshoot/windows-client/shell-experience/windows-search-performance-issues): ưu tiên xử lý phạm vi indexing và nguyên nhân hiệu năng thay vì disable Search tùy tiện.
 
 **Ghi chú:** tài liệu Microsoft về Windows IoT có danh sách service theo workload chuyên biệt; không lấy nguyên danh sách “disable/keep” đó làm preset cho Windows 10/11 desktop. Mọi service tweak cần kiểm chứng trên edition/build mục tiêu và workload thực tế.
+
+---
+
+## Phụ lục: thay đổi trong v1.3
+
+- v1.3 bổ sung mô hình giấy phép (key bị che mặc định, khôi phục full key Office là best-effort) tại `src/Modules/Licensing/LicenseModel.ps1`.
+- v1.3 bổ sung trình quản lý Windows Update `[13]` (audit chỉ đọc, các chế độ có tên, apply/verify/restore) tại `src/Modules/WindowsUpdate/WindowsUpdate.ps1`.
+- v1.3 bổ sung đồng bộ Google Sheets schema v2 với 4 tab (`Devices`, `ScanHistory`, `Licenses`, `SyncEvents`); hướng dẫn triển khai và migrate nằm tại `app-scripts/README.md`.
+- Ngoài phụ lục này, toàn bộ nội dung v1.2 vẫn là nguồn tham chiếu chính cho mọi phần khác.

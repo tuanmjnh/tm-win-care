@@ -1,4 +1,4 @@
-# TM-WinCare - Optimization Main Module
+﻿# TM-WinCare - Optimization Main Module
 # Adheres to Section 3.3.1 of TM-WinCare-Architecture-v1.2.md
 
 . (Join-Path $PSScriptRoot "Profiles.ps1")

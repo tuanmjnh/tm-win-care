@@ -1,4 +1,4 @@
-# TM-WinCare - User Interaction & Prompts
+﻿# TM-WinCare - User Interaction & Prompts
 # Compatible with PowerShell 5.1 & PowerShell 7
 
 function Read-MenuSelection {

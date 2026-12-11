@@ -1,4 +1,4 @@
-# TM-WinCare - Backup & Restore Management Module
+﻿# TM-WinCare - Backup & Restore Management Module
 # Adheres to Section 8 of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMBackupMenu {

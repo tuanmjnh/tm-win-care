@@ -1,4 +1,4 @@
-# TM-WinCare - Network & LAN Support Module
+﻿# TM-WinCare - Network & LAN Support Module
 # Adheres to Section 6 of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMNetworkMenu {
@@ -151,7 +151,7 @@ function Show-FirewallSharingRules {
 
 function Export-NetworkReport {
     Write-SubHeader "EXPORT NETWORK DIAGNOSTIC REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "NetworkReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 

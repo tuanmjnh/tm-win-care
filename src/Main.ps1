@@ -1,5 +1,5 @@
-# TM-WinCare - Main Entry Point
-# TM-WinCare – Windows Optimization & Maintenance Toolkit v1.2
+﻿# TM-WinCare - Main Entry Point
+# TM-WinCare – Windows Optimization & Maintenance Toolkit v1.3.0
 # Adheres to Section 4.1, 9, 10 of TM-WinCare-Architecture-v1.2.md
 
 # 1. Bootstrap Core & UI
@@ -11,6 +11,7 @@ $srcDir = $PSScriptRoot
 . (Join-Path $srcDir "Modules/PostInstall/PostInstall.ps1")
 . (Join-Path $srcDir "Modules/Optimization/Optimization.ps1")
 . (Join-Path $srcDir "Modules/Maintenance/Maintenance.ps1")
+. (Join-Path $srcDir "Modules/WindowsUpdate/WindowsUpdate.ps1")
 . (Join-Path $srcDir "Modules/Repair/Repair.ps1")
 . (Join-Path $srcDir "Modules/Network/Network.ps1")
 . (Join-Path $srcDir "Modules/Printer/Printer.ps1")
@@ -49,10 +50,11 @@ function Start-TMApplication {
         Write-Host "  [10] " -ForegroundColor Cyan -NoNewline; Write-Host "Accounts & Access Management" -ForegroundColor White
         Write-Host "  [11] " -ForegroundColor Cyan -NoNewline; Write-Host "Quick Diagnostic Commands" -ForegroundColor White
         Write-Host "  [12] " -ForegroundColor Cyan -NoNewline; Write-Host "Backup & State Restore" -ForegroundColor White
+        Write-Host "  [13] " -ForegroundColor Cyan -NoNewline; Write-Host "Windows Update Management" -ForegroundColor White
         Write-Host "  [ 0] " -ForegroundColor Yellow -NoNewline; Write-Host "Exit" -ForegroundColor Yellow
         Write-Host "=========================================================" -ForegroundColor Cyan
 
-        $sel = Read-MenuSelection -PromptText "Select an option" -Min 0 -Max 12
+        $sel = Read-MenuSelection -PromptText "Select an option" -Min 0 -Max 13
         switch ($sel) {
             1  { Show-TMDashboard }
             2  { Show-TMPostInstallMenu }
@@ -66,6 +68,7 @@ function Start-TMApplication {
             10 { Show-TMAccountsMenu }
             11 { Show-TMQuickCommandsMenu }
             12 { Show-TMBackupMenu }
+            13 { Show-TMWindowsUpdateMenu }
             0  {
                 Write-InfoMessage "Thank you for using TM-WinCare. Goodbye!"
                 Write-TMLog -TaskId "EXIT" -TaskName "Exit Application" -Status "Info" -Message "Normal exit"

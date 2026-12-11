@@ -1,4 +1,4 @@
-# TM-WinCare - Bundler & Release Packaging Script
+﻿# TM-WinCare - Bundler & Release Packaging Script
 # Generates:
 #   1. dist/TM-WinCare-AIO.ps1 (Single-file script for `irm <url> | iex`)
 #   2. dist/TM-WinCare-AIO.cmd (All-In-One double-clickable CMD script)
@@ -44,12 +44,14 @@ $sourceFiles = @(
     "src/Core/ErrorHandler.ps1",
     "src/Core/Menu.ps1",
     "src/Modules/Dashboard/Dashboard.ps1",
+    "src/Modules/Licensing/LicenseModel.ps1",
     "src/Modules/PostInstall/Activation.ps1",
     "src/Modules/PostInstall/CheckLicense.ps1",
     "src/Modules/PostInstall/PostInstall.ps1",
     "src/Modules/Optimization/Profiles.ps1",
     "src/Modules/Optimization/Optimization.ps1",
     "src/Modules/Maintenance/Maintenance.ps1",
+    "src/Modules/WindowsUpdate/WindowsUpdate.ps1",
     "src/Modules/Repair/Repair.ps1",
     "src/Modules/Network/Network.ps1",
     "src/Modules/Printer/Printer.ps1",
@@ -65,7 +67,8 @@ $sourceFiles = @(
 Write-Host "-> Đang đóng gói mã nguồn thành Single-file AIO script..." -ForegroundColor Yellow
 
 $psBuilder = [System.Text.StringBuilder]::new()
-# Line 1 MUST be clean ASCII with no BOM and no & symbol for Windows PowerShell 5.1 compatibility
+# Line 1 MUST be clean ASCII. The published .ps1 files are served to `irm <url> | iex`, and Windows PowerShell 5.1
+# treats a leading UTF-8 BOM as a command name, so these artifacts stay BOM-free (the .cmd twins read UTF-8 themselves).
 $psBuilder.AppendLine("# TM-WinCare - Windows Optimization and Maintenance Toolkit v$appVersion") | Out-Null
 $psBuilder.AppendLine("try { & chcp.com 65001 | Out-Null } catch {}") | Out-Null
 $psBuilder.AppendLine("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8") | Out-Null
@@ -155,7 +158,9 @@ Write-Host " [OK] Đã tạo thành công: $aioCmdPath" -ForegroundColor Green
 Write-Host "-> Đang tạo công cụ chạy nhanh Check-License..." -ForegroundColor Yellow
 $checkLicSrc = Get-Content (Join-Path $rootDir "src/Modules/PostInstall/CheckLicense.ps1") -Raw -Encoding UTF8
 $actSrc = Get-Content (Join-Path $rootDir "src/Modules/PostInstall/Activation.ps1") -Raw -Encoding UTF8
-$checkLicPs1Content = "# TM-WinCare - License and IT Inventory Tool`r`n" + $actSrc + "`r`n" + $checkLicSrc + "`r`nInvoke-LicenseInventoryCheck`r`n"
+$licModelSrc = Get-Content (Join-Path $rootDir "src/Modules/Licensing/LicenseModel.ps1") -Raw -Encoding UTF8
+# shortcut: standalone bundle assumes the three fragments stay dot-source-free, re-add the strip loop from line 90 if one gains a dot-source
+$checkLicPs1Content = "# TM-WinCare - License and IT Inventory Tool`r`n" + $licModelSrc + "`r`n" + $actSrc + "`r`n" + $checkLicSrc + "`r`nInvoke-LicenseInventoryCheck`r`n"
 $checkLicPs1Path = Join-Path $distDir "Check-License.ps1"
 [System.IO.File]::WriteAllText($checkLicPs1Path, $checkLicPs1Content, $utf8NoBom)
 

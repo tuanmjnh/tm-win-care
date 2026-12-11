@@ -1,4 +1,4 @@
-# TM-WinCare - Compatibility & Feature Testing
+﻿# TM-WinCare - Compatibility & Feature Testing
 # Adheres to Section 12 of TM-WinCare-Architecture-v1.2.md
 
 function Test-IsWindowsHome {

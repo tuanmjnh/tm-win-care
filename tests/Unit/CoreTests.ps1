@@ -1,4 +1,4 @@
-# TM-WinCare - Unit Tests for Core Modules
+﻿# TM-WinCare - Unit Tests for Core Modules
 # Adheres to Section 15 of TM-WinCare-Architecture-v1.2.md
 
 $testRoot = $PSScriptRoot
@@ -35,7 +35,7 @@ function Assert-Test {
 . (Join-Path $srcRoot "Core/Bootstrap.ps1")
 
 Assert-Test -Name "Load Bootstrap & Application Configuration" -TestBlock {
-    return ($null -ne $global:TM_CONFIG -and $global:TM_CONFIG.version -eq "1.2.0")
+    return ($null -ne $global:TM_CONFIG -and $global:TM_CONFIG.version -eq "1.3.0")
 }
 
 # 2. Test System Info Detection
@@ -63,6 +63,10 @@ Assert-Test -Name "Create Backup Session & Manifest JSON" -TestBlock {
     $backupId = Save-TMBackupSession -Session $session
     $manifestFile = Join-Path $session.Directory "manifest.json"
     $valid = (Test-Path $manifestFile)
+    if ($valid) {
+        $manifest = Get-Content -Path $manifestFile -Raw | ConvertFrom-Json
+        $valid = ($manifest.osBuild -match '^\d+\.\d+\.\d+')
+    }
     
     # Cleanup test backup
     if (Test-Path $session.Directory) {

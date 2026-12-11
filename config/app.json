@@ -1,7 +1,7 @@
 {
   "name": "TM-WinCare",
   "displayName": "TM Windows Support Toolkit",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "releaseDate": "2026-11-18",
   "defaultLocale": "en-US",
   "supportedOS": ["10", "11"],
@@ -25,6 +25,7 @@
     "postInstall": true,
     "optimization": true,
     "maintenance": true,
+    "windowsUpdate": true,
     "repair": true,
     "network": true,
     "printer": true,

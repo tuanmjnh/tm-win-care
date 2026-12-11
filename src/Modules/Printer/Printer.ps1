@@ -1,4 +1,4 @@
-# TM-WinCare - Printer Support Module
+﻿# TM-WinCare - Printer Support Module
 # Adheres to Section 4 & Section 5 of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMPrinterMenu {
@@ -311,7 +311,7 @@ function Show-PrinterAccessDeniedGuide {
 
 function Export-PrinterReport {
     Write-SubHeader "EXPORT PRINTER CONFIGURATION REPORT"
-    $reportDir = Join-Path $PSScriptRoot "../../../Logs"
+    $reportDir = if ($PSScriptRoot) { Join-Path $PSScriptRoot "../../../Logs" } else { Join-Path $env:TEMP "TM-WinCare\Logs" }
     $filename = "PrinterReport_" + (Get-Date).ToString("yyyyMMdd_HHmmss") + ".txt"
     $fullPath = Join-Path $reportDir $filename
 

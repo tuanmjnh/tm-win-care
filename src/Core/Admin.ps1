@@ -1,4 +1,4 @@
-# TM-WinCare - Elevation & Admin Check
+﻿# TM-WinCare - Elevation & Admin Check
 # Adheres to Section 13 of TM-WinCare-Architecture-v1.2.md
 
 function Test-IsAdmin {
@@ -26,6 +26,10 @@ function Request-Elevation {
     if (Test-IsAdmin) { return $true }
 
     Write-WarningMessage "Administrator elevation required to $Reason."
+    if (-not $PSScriptRoot) {
+        Write-InfoMessage "Save TM-WinCare to a folder and run TM-WinCare-AIO.cmd as Administrator."
+        return $false
+    }
     Write-Host " Would you like to restart in an elevated Administrator session? (Y/N): " -ForegroundColor Cyan -NoNewline
     $ans = Read-Host
     if ($ans.Trim().ToUpper() -eq "Y") {

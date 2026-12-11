@@ -1,4 +1,4 @@
-# TM-WinCare - Task Confirmation & Safety Gate
+﻿# TM-WinCare - Task Confirmation & Safety Gate
 # Adheres to Section 1 & Section 13 of TM-WinCare-Architecture-v1.2.md
 
 function Test-TaskApproval {

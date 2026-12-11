@@ -1,4 +1,4 @@
-# TM-WinCare - Local Accounts & Access Management Module
+﻿# TM-WinCare - Local Accounts & Access Management Module
 # Adheres to Section 4.3 & Section 13 of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMAccountsMenu {

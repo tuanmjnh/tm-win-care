@@ -1,4 +1,4 @@
-# TM-WinCare - Unit Tests for Functional Modules
+﻿# TM-WinCare - Unit Tests for Functional Modules
 # Adheres to Section 15 of TM-WinCare-Architecture-v1.2.md
 
 $testRoot = $PSScriptRoot
@@ -9,10 +9,12 @@ Write-Host "           TM-WINCARE - MODULES TEST SUITE              " -Foregroun
 Write-Host "=========================================================" -ForegroundColor Cyan
 
 . (Join-Path $srcRoot "Core/Bootstrap.ps1")
+. (Join-Path $srcRoot "Modules/Licensing/LicenseModel.ps1")
 . (Join-Path $srcRoot "Modules/Dashboard/Dashboard.ps1")
 . (Join-Path $srcRoot "Modules/PostInstall/PostInstall.ps1")
 . (Join-Path $srcRoot "Modules/Optimization/Optimization.ps1")
 . (Join-Path $srcRoot "Modules/Maintenance/Maintenance.ps1")
+. (Join-Path $srcRoot "Modules/WindowsUpdate/WindowsUpdate.ps1")
 . (Join-Path $srcRoot "Modules/Repair/Repair.ps1")
 . (Join-Path $srcRoot "Modules/Network/Network.ps1")
 . (Join-Path $srcRoot "Modules/Printer/Printer.ps1")
@@ -98,6 +100,19 @@ Assert-ModuleTest -Name "Verify Windows & Office Activation Handlers" -TestBlock
     return ($hasWinAct -and $hasOffAct -and $hasOsppFinder)
 }
 
+Assert-ModuleTest -Name "Office removal refuses ambiguous suffix" -TestBlock {
+    $m = Resolve-OfficeKeyMatch -PartialKey "ABCDE" -Candidates @("BBBBB-CCCCC-DDDDD-FFFFF-ABCDE","GGGGG-HHHHH-JJJJJ-KKKKK-ABCDE")
+    $body = Get-Content (Join-Path $srcRoot "Modules/PostInstall/Activation.ps1") -Raw
+    $guardIndex = $body.IndexOf('$suffixCounts[$suffix] -gt 1')
+    $unpkeyIndex = $body.IndexOf('"/unpkey:$suffix"')
+    return ($m.Status -eq "Ambiguous" -and $guardIndex -ge 0 -and $unpkeyIndex -ge 0 -and $guardIndex -lt $unpkeyIndex -and (Get-Command "Invoke-UninstallOfficeKey" -ErrorAction SilentlyContinue))
+}
+
+Assert-ModuleTest -Name "Windows removal performs post-command verification" -TestBlock {
+    $body = Get-Content (Join-Path $srcRoot "Modules/PostInstall/Activation.ps1") -Raw
+    return ($body -match 'if\s*\(\s*-not\s*\(Verify-WindowsUninstall\)\s*\)' -and (Get-Command "Verify-WindowsUninstall" -ErrorAction SilentlyContinue))
+}
+
 # 8. Test Full System Auto Optimize Function Availability
 Assert-ModuleTest -Name "Verify Full System Auto Optimize Handler" -TestBlock {
     return [bool](Get-Command "Invoke-FullSystemAutoOptimize" -ErrorAction SilentlyContinue)
@@ -106,6 +121,13 @@ Assert-ModuleTest -Name "Verify Full System Auto Optimize Handler" -TestBlock {
 # 9. Test Full Sequential Repair Pipeline Handler
 Assert-ModuleTest -Name "Verify Full Sequential Repair Pipeline Handler" -TestBlock {
     return [bool](Get-Command "Invoke-FullSequentialRepair" -ErrorAction SilentlyContinue)
+}
+
+Assert-ModuleTest -Name "Verify Windows Update Manager menu handler" -TestBlock {
+    return [bool](Get-Command "Show-TMWindowsUpdateMenu" -ErrorAction SilentlyContinue)
+}
+Assert-ModuleTest -Name "Verify LicenseModel handlers are loaded" -TestBlock {
+    return [bool](Get-Command "Get-TMInventorySnapshot" -ErrorAction SilentlyContinue)
 }
 
 Write-Host "---------------------------------------------------------" -ForegroundColor DarkGray

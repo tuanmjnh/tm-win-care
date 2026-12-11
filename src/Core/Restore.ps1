@@ -1,4 +1,4 @@
-# TM-WinCare - Restore & Rollback Engine
+﻿# TM-WinCare - Restore & Rollback Engine
 # Adheres to Section 8 of TM-WinCare-Architecture-v1.2.md
 
 function Get-TMBackupList {
@@ -78,6 +78,23 @@ function Invoke-TMRollback {
                     Write-Success "Restored service: $($svc.name)"
                 } catch {
                     Write-ErrorMessage "Unable to restore service $($svc.name): $($_.Exception.Message)"
+                }
+            }
+        }
+
+        # 3. Rollback Scheduled Tasks
+        if ($manifest.tasks) {
+            foreach ($task in $manifest.tasks) {
+                Write-InfoMessage "Restoring Scheduled Task: $($task.path)$($task.name) -> Enabled=$($task.enabled)"
+                try {
+                    if ($task.enabled) {
+                        Enable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction Stop | Out-Null
+                    } else {
+                        Disable-ScheduledTask -TaskPath $task.path -TaskName $task.name -ErrorAction Stop | Out-Null
+                    }
+                    Write-Success "Restored scheduled task: $($task.name)"
+                } catch {
+                    Write-ErrorMessage "Unable to restore scheduled task $($task.name): $($_.Exception.Message)"
                 }
             }
         }

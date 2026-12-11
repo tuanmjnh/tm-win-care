@@ -1,4 +1,4 @@
-# TM-WinCare - System Cleanup Module
+﻿# TM-WinCare - System Cleanup Module
 # Adheres to Section 7A of TM-WinCare-Architecture-v1.2.md
 
 function Show-TMSystemCleanupMenu {
