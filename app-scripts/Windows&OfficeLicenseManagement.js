@@ -539,11 +539,7 @@ function appendLicenses_(ss, payload) {
   if (rows.length > 0) {
     sheet.getRange(startRow, 1, rows.length, rows[0].length).setValues(rows);
   }
-  return {
-    startRow: rows.length > 0 ? startRow : 0,
-    count: rows.length,
-    width: rows.length > 0 ? rows[0].length : 0,
-  };
+  return { startRow: rows.length > 0 ? startRow : 0, count: rows.length };
 }
 
 function appendSyncEvent_(ss, payload, decision, rowRef) {
@@ -571,7 +567,7 @@ function appendSyncEvent_(ss, payload, decision, rowRef) {
 // Finds the ScanHistory row for a Scan_ID. The endpoint validates the tabs
 // before this runs, so a missing tab throws a clear "Missing header" error.
 function findScanRecord_(ss, scanId) {
-  const record = { found: false, historyRow: 0, deviceId: "", syncStatus: "", deviceRow: 0 };
+  const record = { found: false, historyRow: 0, deviceId: "", syncStatus: "" };
   const sheet = getRequiredSheet_(ss, "ScanHistory");
   const map = getHeaderMap_(sheet, SCHEMA_V2.ScanHistory);
   const lastRow = sheet.getLastRow();
@@ -603,22 +599,10 @@ function findDeviceRow_(ss, deviceId) {
   return 0;
 }
 
-function hasSyncEvent_(ss, requestId) {
-  const sheet = getRequiredSheet_(ss, "SyncEvents");
-  const map = getHeaderMap_(sheet, SCHEMA_V2.SyncEvents);
-  const lastRow = sheet.getLastRow();
-  if (lastRow <= 1) return false;
-  const ids = sheet.getRange(2, map["Request_ID"] + 1, lastRow - 1, 1).getValues();
-  for (let i = 0; i < ids.length; i++) {
-    if (text_(ids[i][0]).trim() === requestId) return true;
-  }
-  return false;
-}
-
-// A retry of a recorded scan must not add a second history/device/event row.
-// Only licence rows that are truly missing are added back, so a crash between
-// the history write and the licence write heals on the retry.
-function repairRecordedScan_(ss, payload, record) {
+// A retry of a recorded scan writes nothing twice. Only licence rows that are
+// truly missing are added back, so a crash between the history write and the
+// licence write heals on the retry. Returns the number of rows added.
+function repairRecordedScan_(ss, payload) {
   const sheet = getRequiredSheet_(ss, "Licenses");
   const map = getHeaderMap_(sheet, SCHEMA_V2.Licenses);
   const rows = buildLicenseRows_(map, payload);
@@ -637,45 +621,37 @@ function repairRecordedScan_(ss, payload, record) {
   if (missing.length > 0) {
     sheet.getRange(sheet.getLastRow() + 1, 1, missing.length, missing[0].length).setValues(missing);
   }
-  let eventRowsWritten = 0;
-  if (text_(payload.requestId) && !hasSyncEvent_(ss, text_(payload.requestId))) {
-    appendSyncEvent_(
-      ss,
-      payload,
-      record.syncStatus === "conflict" ? "conflict" : "duplicate",
-      record.deviceRow,
-    );
-    eventRowsWritten = 1;
-  }
-  return { licenseRowsWritten: missing.length, eventRowsWritten: eventRowsWritten };
+  return missing.length;
 }
 
 // Clears every row this request wrote, and puts the previous Devices row back.
 function rollbackPostWrite_(ss, write) {
   const cleared = [];
   const failed = [];
-  function clearRow(tab, row, width) {
+  function clearRow(tab, row, count) {
     if (!row) return;
     try {
-      getRequiredSheet_(ss, tab).getRange(row, 1, 1, width).clearContent();
+      const sheet = getRequiredSheet_(ss, tab);
+      sheet.getRange(row, 1, count, sheet.getLastColumn()).clearContent();
       cleared.push(tab);
     } catch (err) {
       failed.push(tab);
     }
   }
 
-  clearRow("SyncEvents", write.eventRow, write.eventWidth);
+  clearRow("SyncEvents", write.eventRow, 1);
   if (write.licenseStartRow && write.licenseCount > 0) {
     try {
-      getRequiredSheet_(ss, "Licenses")
-        .getRange(write.licenseStartRow, 1, write.licenseCount, write.licenseWidth)
+      const licenses = getRequiredSheet_(ss, "Licenses");
+      licenses
+        .getRange(write.licenseStartRow, 1, write.licenseCount, licenses.getLastColumn())
         .clearContent();
       cleared.push("Licenses");
     } catch (err) {
       failed.push("Licenses");
     }
   }
-  clearRow("ScanHistory", write.historyRow, write.historyWidth);
+  clearRow("ScanHistory", write.historyRow, 1);
   if (write.device) {
     try {
       const devices = getRequiredSheet_(ss, "Devices");
@@ -714,7 +690,7 @@ function readKillSwitch_(ss) {
     ? String(statSheet.getRange("A1").getValue()).trim().toUpperCase()
     : "";
   if (cell !== "") {
-    return { on: cell === "MO" || cell === "ON", source: "Thong_Ke!A1", value: cell };
+    return { on: cell === "MO" || cell === "ON", source: "Thong_Ke!A1" };
   }
   const property = String(
     PropertiesService.getScriptProperties().getProperty("TM_KILL_SWITCH") || "",
@@ -722,13 +698,9 @@ function readKillSwitch_(ss) {
     .trim()
     .toUpperCase();
   if (property !== "") {
-    return {
-      on: property === "MO" || property === "ON",
-      source: "TM_KILL_SWITCH",
-      value: property,
-    };
+    return { on: property === "MO" || property === "ON", source: "TM_KILL_SWITCH" };
   }
-  return { on: false, source: "default", value: "" };
+  return { on: false, source: "unconfigured" };
 }
 
 // ---------------------------------------------------------------------------
@@ -1447,63 +1419,47 @@ function doPost(e) {
               ". Send a new scanId.",
           });
         }
-        recorded.deviceRow = findDeviceRow_(ss, deviceId);
-        const repaired = repairRecordedScan_(ss, data, recorded);
+        const repaired = repairRecordedScan_(ss, data);
         SpreadsheetApp.flush();
-        const duplicate = {
+        const isConflict = recorded.syncStatus === "conflict";
+        return jsonOutput_({
           requestId: requestId,
           deviceId: deviceId,
           schemaVersion: SCHEMA_VERSION,
-          status: recorded.syncStatus === "conflict" ? "conflict" : "updated",
+          status: isConflict ? "conflict" : "updated",
           deviceAction: "duplicate",
-          deviceRow: recorded.deviceRow,
+          deviceRow: findDeviceRow_(ss, deviceId),
           historyRow: recorded.historyRow,
-          licenseRowsWritten: repaired.licenseRowsWritten,
+          licenseRowsWritten: repaired,
           duplicate: true,
           message:
             "Scan " +
             scanId +
-            " was already recorded; nothing was written twice." +
-            (repaired.licenseRowsWritten > 0
-              ? " Restored " + repaired.licenseRowsWritten + " missing licence row(s)."
-              : ""),
-        };
-        if (recorded.syncStatus === "conflict") {
-          duplicate.message =
-            "Scan " +
-            scanId +
-            " was recorded as a conflict; nothing was written twice." +
-            (repaired.licenseRowsWritten > 0
-              ? " Restored " + repaired.licenseRowsWritten + " missing licence row(s)."
-              : "");
-        }
-        return jsonOutput_(duplicate);
+            (isConflict
+              ? " was recorded as a conflict; nothing was written twice."
+              : " was already recorded; nothing was written twice.") +
+            (repaired > 0 ? " Restored " + repaired + " missing licence row(s)." : ""),
+        });
       }
 
       const write = {
         device: null,
         historyRow: 0,
-        historyWidth: 0,
         licenseStartRow: 0,
         licenseCount: 0,
-        licenseWidth: 0,
         eventRow: 0,
-        eventWidth: 0,
       };
       let result;
       try {
         result = upsertDevice_(ss, data);
         write.device = result;
         write.historyRow = appendScanHistory_(ss, data, result.action, result.row);
-        write.historyWidth = SCHEMA_V2.ScanHistory.length;
         if (result.action !== "conflict") {
           const licenses = appendLicenses_(ss, data);
           write.licenseStartRow = licenses.startRow;
           write.licenseCount = licenses.count;
-          write.licenseWidth = licenses.width;
         }
         write.eventRow = appendSyncEvent_(ss, data, result.action, result.row);
-        write.eventWidth = SCHEMA_V2.SyncEvents.length;
         SpreadsheetApp.flush();
       } catch (writeError) {
         const rollback = rollbackPostWrite_(ss, write);

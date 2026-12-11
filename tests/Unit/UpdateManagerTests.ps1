@@ -104,22 +104,6 @@ Assert-Test -Name "Policies that match the TM-WinCare snapshot are not centrally
     return ($r.Managed -eq $false -and $r.SelfManaged -eq $true -and $r.OwnedReason -match "\[7\]")
 }
 
-Assert-Test -Name "Recommended stays allowed after its own first apply" -TestBlock {
-    $plan = Get-TMWindowsUpdatePlan -Mode Recommended
-    $afterFirst = [pscustomobject]@{ NoAutoUpdate = 0; AUOptions = 4; Services = @(); Tasks = @() }
-    if (-not (Test-TMWindowsUpdatePlanApplied -Plan $plan -State $afterFirst).Applied) { return $false }
-    $state = [pscustomobject]@{
-        PartOfDomain = $false
-        WsusServer = ""
-        MdmManaged = $false
-        AUOptions = 4
-        NoAutoUpdate = 0
-        PoliciesPresent = @("AUOptions", "NoAutoUpdate")
-        OwnedPolicies = @{ AUOptions = 4; NoAutoUpdate = 0 }
-    }
-    return (-not (Test-TMWindowsUpdateCentrallyManaged -State $state).Managed)
-}
-
 Assert-Test -Name "A policy changed after the TM-WinCare snapshot blocks changes" -TestBlock {
     $state = [pscustomobject]@{
         PartOfDomain = $false

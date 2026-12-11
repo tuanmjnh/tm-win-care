@@ -4250,13 +4250,10 @@ function Export-MaintenanceReport {
 $script:TMWindowsUpdateMarkerPath = "HKLM:\SOFTWARE\TM-WinCare\WindowsUpdate"
 
 function Get-TMWindowsUpdateOwnedPolicies {
-    param (
-        [string]$MarkerPath = $script:TMWindowsUpdateMarkerPath
-    )
     $owned = @{}
     try {
-        if (-not (Test-Path $MarkerPath)) { return $owned }
-        $props = Get-ItemProperty -Path $MarkerPath -ErrorAction Stop
+        if (-not (Test-Path $script:TMWindowsUpdateMarkerPath)) { return $owned }
+        $props = Get-ItemProperty -Path $script:TMWindowsUpdateMarkerPath -ErrorAction Stop
         foreach ($name in @("AUOptions", "NoAutoUpdate")) {
             if ($null -ne $props.$name) { $owned[$name] = [int]$props.$name }
         }
@@ -4288,10 +4285,7 @@ function Clear-TMWindowsUpdateOwnedPolicies {
         if (Test-Path $script:TMWindowsUpdateMarkerPath) {
             Remove-Item -Path $script:TMWindowsUpdateMarkerPath -Recurse -Force -ErrorAction Stop
         }
-        return $true
-    } catch {
-        return $false
-    }
+    } catch {}
 }
 
 function Test-TMWindowsUpdatePolicyOwned {
@@ -4301,15 +4295,13 @@ function Test-TMWindowsUpdatePolicyOwned {
     )
     if (-not $State.PSObject.Properties["OwnedPolicies"]) { return $false }
     $owned = $State.OwnedPolicies
-    if ($null -eq $owned -or -not ($owned -is [System.Collections.IDictionary])) { return $false }
-    if (-not $owned.Contains($Name)) { return $false }
-    if ($Name -eq "AUOptions") {
-        return ($null -ne $State.AUOptions -and [int]$State.AUOptions -eq [int]$owned[$Name])
+    if (-not ($owned -is [System.Collections.IDictionary]) -or -not $owned.Contains($Name)) { return $false }
+    $current = switch ($Name) {
+        "AUOptions" { $State.AUOptions }
+        "NoAutoUpdate" { $State.NoAutoUpdate }
+        default { return $false }
     }
-    if ($Name -eq "NoAutoUpdate") {
-        return ($null -ne $State.NoAutoUpdate -and [int]$State.NoAutoUpdate -eq [int]$owned[$Name])
-    }
-    return $false
+    return ($null -ne $current -and [int]$current -eq [int]$owned[$Name])
 }
 
 function Get-TMWindowsUpdateState {
@@ -4449,26 +4441,20 @@ function Test-TMWindowsUpdateCentrallyManaged {
     } elseif ($State.MdmManaged) {
         $reason = "Device is MDM managed"
     } elseif ($State.PoliciesPresent -and @($State.PoliciesPresent).Count -gt 0) {
-        $foreign = @()
+        $parts = @()
         $ownedNames = @()
         foreach ($name in @($State.PoliciesPresent)) {
             if (Test-TMWindowsUpdatePolicyOwned -State $State -Name $name) {
                 $ownedNames += $name
+            } elseif ($name -eq "AUOptions") {
+                $parts += "AUOptions=$($State.AUOptions)"
+            } elseif ($name -eq "NoAutoUpdate") {
+                $parts += "NoAutoUpdate=$($State.NoAutoUpdate)"
             } else {
-                $foreign += $name
+                $parts += $name
             }
         }
-        if ($foreign.Count -gt 0) {
-            $parts = @()
-            foreach ($name in $foreign) {
-                if ($name -eq "AUOptions" -and $null -ne $State.AUOptions) {
-                    $parts += "AUOptions=$($State.AUOptions)"
-                } elseif ($name -eq "NoAutoUpdate" -and $null -ne $State.NoAutoUpdate) {
-                    $parts += "NoAutoUpdate=$($State.NoAutoUpdate)"
-                } else {
-                    $parts += "$name"
-                }
-            }
+        if ($parts.Count -gt 0) {
             $reason = "Windows Update policies present: $($parts -join ', ') (not set by TM-WinCare; Group Policy, WSUS or MDM owns them)"
         } elseif ($ownedNames.Count -gt 0) {
             $selfManaged = $true
@@ -4893,7 +4879,7 @@ function Restore-TMWindowsUpdateDefaults {
     }
 
     # The recorded policies were just rolled back, so they are no longer ours.
-    [void](Clear-TMWindowsUpdateOwnedPolicies)
+    Clear-TMWindowsUpdateOwnedPolicies
 
     if ($backup.Path) {
         try { New-Item -ItemType File -Path (Join-Path $backup.Path ".restored") -Force | Out-Null } catch {}

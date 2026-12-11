@@ -18,7 +18,7 @@ run is still open.
 
 | Item | Change | Evidence |
 |---|---|---|
-| B1 | TM-WinCare records the policy values it writes under `HKLM:\SOFTWARE\TM-WinCare\WindowsUpdate` and treats a policy as its own only while the value still matches that snapshot. A changed or foreign policy still blocks. The snapshot is cleared by `[7]`. | 4 new cases in `tests/Unit/UpdateManagerTests.ps1` (14/14 pass) |
+| B1 | TM-WinCare records the policy values it writes under `HKLM:\SOFTWARE\TM-WinCare\WindowsUpdate` and treats a policy as its own only while the value still matches that snapshot. A changed or foreign policy still blocks. The snapshot is cleared by `[7]`. | 3 new cases in `tests/Unit/UpdateManagerTests.ps1` (13/13 pass) |
 | B2 | `doPost()` checks `scanId` in `ScanHistory` before writing, returns the recorded result with `duplicate = true` on a retry, repairs only missing `Licenses` rows, rejects a reused `scanId` for another device, and rolls back every row it wrote (plus the previous `Devices` row) on failure. | 8 new cases in `app-scripts/selftest.js` (38/38 pass) |
 | B3 | `Licenses` is defined as per-scan history in `app-scripts/README.md`; the manual checklist now expects `Sync_Status = applied` and extra licence rows only for a new `Scan_ID`. | README and `docs/manual-smoke-checklist.md` |
 | B4 | The kill switch reads `Thong_Ke!A1`, then the script property `TM_KILL_SWITCH`, and stays **closed** when neither is set. Both are documented in the deploy steps and the checklist. | Self-test kill-switch cases |

@@ -51,9 +51,8 @@ checks `ScanHistory` for the request's `scanId`:
 - **Recorded `scanId`** — it writes nothing twice and returns the recorded
   outcome with `duplicate = true` and `status = updated` (or `conflict`). A
   crash between the history write and the licence write heals here: only the
-  missing `Licenses` rows are added back. A retry with the same `requestId`
-  adds no `SyncEvents` row; a retry with a new `requestId` adds one row with
-  `Decision = duplicate` for the audit trail.
+  missing `Licenses` rows are added back. No `ScanHistory`, `Devices` or
+  `SyncEvents` row is added, whatever `requestId` the retry carries.
 - **Same `scanId`, different `Device_ID`** — returns `status = error` and writes
   nothing. The client must send a new `scanId`.
 
