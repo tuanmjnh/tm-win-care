@@ -4210,6 +4210,74 @@ function Export-MaintenanceReport {
 # audited apply/verify/restore flows. Plans only disable services/tasks or write
 # policy values; they never delete files.
 
+# TM-WinCare keeps a snapshot of the policy values it wrote, outside the policy
+# paths. A policy value that still matches this snapshot is ours, not an
+# administrator's, so a second run of the same mode is not refused as managed.
+$script:TMWindowsUpdateMarkerPath = "HKLM:\SOFTWARE\TM-WinCare\WindowsUpdate"
+
+function Get-TMWindowsUpdateOwnedPolicies {
+    param (
+        [string]$MarkerPath = $script:TMWindowsUpdateMarkerPath
+    )
+    $owned = @{}
+    try {
+        if (-not (Test-Path $MarkerPath)) { return $owned }
+        $props = Get-ItemProperty -Path $MarkerPath -ErrorAction Stop
+        foreach ($name in @("AUOptions", "NoAutoUpdate")) {
+            if ($null -ne $props.$name) { $owned[$name] = [int]$props.$name }
+        }
+    } catch {}
+    return $owned
+}
+
+function Save-TMWindowsUpdateOwnedPolicies {
+    param (
+        [object[]]$Registry,
+        [string]$TaskId
+    )
+    if (-not $Registry -or @($Registry).Count -eq 0) { return $true }
+    try {
+        New-Item -Path $script:TMWindowsUpdateMarkerPath -Force | Out-Null
+        foreach ($entry in @($Registry)) {
+            Set-ItemProperty -Path $script:TMWindowsUpdateMarkerPath -Name $entry.Name -Value ([int]$entry.Value) -Type DWord -ErrorAction Stop
+        }
+        Set-ItemProperty -Path $script:TMWindowsUpdateMarkerPath -Name "TaskId" -Value "$TaskId" -ErrorAction Stop
+        Set-ItemProperty -Path $script:TMWindowsUpdateMarkerPath -Name "AppliedAt" -Value (Get-Date).ToString("o") -ErrorAction Stop
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Clear-TMWindowsUpdateOwnedPolicies {
+    try {
+        if (Test-Path $script:TMWindowsUpdateMarkerPath) {
+            Remove-Item -Path $script:TMWindowsUpdateMarkerPath -Recurse -Force -ErrorAction Stop
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Test-TMWindowsUpdatePolicyOwned {
+    param (
+        [object]$State,
+        [string]$Name
+    )
+    if (-not $State.PSObject.Properties["OwnedPolicies"]) { return $false }
+    $owned = $State.OwnedPolicies
+    if ($null -eq $owned -or -not ($owned -is [System.Collections.IDictionary])) { return $false }
+    if (-not $owned.Contains($Name)) { return $false }
+    if ($Name -eq "AUOptions") {
+        return ($null -ne $State.AUOptions -and [int]$State.AUOptions -eq [int]$owned[$Name])
+    }
+    if ($Name -eq "NoAutoUpdate") {
+        return ($null -ne $State.NoAutoUpdate -and [int]$State.NoAutoUpdate -eq [int]$owned[$Name])
+    }
+    return $false
+}
+
 function Get-TMWindowsUpdateState {
     $state = [PSCustomObject]@{
         Edition = ""
@@ -4222,6 +4290,7 @@ function Get-TMWindowsUpdateState {
         PauseStartTime = ""
         PauseExpiryTime = ""
         PoliciesPresent = @()
+        OwnedPolicies = @{}
         Services = @()
         Tasks = @()
     }
@@ -4287,6 +4356,7 @@ function Get-TMWindowsUpdateState {
         } catch {}
     }
     $state.PoliciesPresent = @($policies | Select-Object -Unique)
+    $state.OwnedPolicies = Get-TMWindowsUpdateOwnedPolicies
 
     $services = @()
     foreach ($name in @("wuauserv", "BITS", "UsoSvc")) {
@@ -4336,6 +4406,8 @@ function Test-TMWindowsUpdateCentrallyManaged {
         [object]$State
     )
     $reason = ""
+    $selfManaged = $false
+    $ownedReason = ""
     if ($State.PartOfDomain) {
         $reason = "Computer is domain-joined"
     } elseif ($State.WsusServer) {
@@ -4343,22 +4415,38 @@ function Test-TMWindowsUpdateCentrallyManaged {
     } elseif ($State.MdmManaged) {
         $reason = "Device is MDM managed"
     } elseif ($State.PoliciesPresent -and @($State.PoliciesPresent).Count -gt 0) {
-        $parts = @()
+        $foreign = @()
+        $ownedNames = @()
         foreach ($name in @($State.PoliciesPresent)) {
-            if ($name -eq "AUOptions" -and $null -ne $State.AUOptions) {
-                $parts += "AUOptions=$($State.AUOptions)"
-            } elseif ($name -eq "NoAutoUpdate" -and $null -ne $State.NoAutoUpdate) {
-                $parts += "NoAutoUpdate=$($State.NoAutoUpdate)"
+            if (Test-TMWindowsUpdatePolicyOwned -State $State -Name $name) {
+                $ownedNames += $name
             } else {
-                $parts += "$name"
+                $foreign += $name
             }
         }
-        $reason = "Windows Update policies present: $($parts -join ', ') (these may have been set by TM-WinCare itself; [7] restores the previous state)"
+        if ($foreign.Count -gt 0) {
+            $parts = @()
+            foreach ($name in $foreign) {
+                if ($name -eq "AUOptions" -and $null -ne $State.AUOptions) {
+                    $parts += "AUOptions=$($State.AUOptions)"
+                } elseif ($name -eq "NoAutoUpdate" -and $null -ne $State.NoAutoUpdate) {
+                    $parts += "NoAutoUpdate=$($State.NoAutoUpdate)"
+                } else {
+                    $parts += "$name"
+                }
+            }
+            $reason = "Windows Update policies present: $($parts -join ', ') (not set by TM-WinCare; Group Policy, WSUS or MDM owns them)"
+        } elseif ($ownedNames.Count -gt 0) {
+            $selfManaged = $true
+            $ownedReason = "Windows Update policies match the TM-WinCare snapshot ($($ownedNames -join ', ')); run [7] to restore the previous values"
+        }
     }
 
     return [PSCustomObject]@{
         Managed = [bool]($reason -ne "")
         Reason = $reason
+        SelfManaged = [bool]$selfManaged
+        OwnedReason = $ownedReason
     }
 }
 
@@ -4547,6 +4635,8 @@ function Show-TMWindowsUpdateStateSummary {
     $managed = Test-TMWindowsUpdateCentrallyManaged -State $State
     if ($managed.Managed) {
         Write-Host ("  Central management : {0}" -f $managed.Reason) -ForegroundColor Yellow
+    } elseif ($managed.SelfManaged) {
+        Write-Host ("  Central management : {0}" -f $managed.OwnedReason) -ForegroundColor Green
     } else {
         Write-Host "  Central management : not detected"
     }
@@ -4660,14 +4750,21 @@ function Invoke-TMWindowsUpdatePlan {
         return $false
     }
 
+    $appliedRegistry = @()
     foreach ($entry in @($plan.Registry)) {
         try {
             New-Item -Path $entry.Path -Force | Out-Null
             Set-ItemProperty -Path $entry.Path -Name $entry.Name -Value $entry.Value -Type DWord -ErrorAction Stop
             Write-Success "Set $($entry.Name) = $($entry.Value)"
+            $appliedRegistry += $entry
         } catch {
             Write-ErrorMessage "Failed to set $($entry.Name): $($_.Exception.Message)"
         }
+    }
+    # Record the values TM-WinCare wrote, so a second run of the same mode is
+    # allowed while a policy changed by someone else still blocks changes.
+    if (@($appliedRegistry).Count -gt 0 -and -not (Save-TMWindowsUpdateOwnedPolicies -Registry $appliedRegistry -TaskId $TaskId)) {
+        Write-WarningMessage "Could not record the TM-WinCare policy snapshot. A later run may report these policies as centrally managed."
     }
     foreach ($entry in @($plan.Services)) {
         try {
@@ -4760,6 +4857,9 @@ function Restore-TMWindowsUpdateDefaults {
         Write-ErrorMessage "Restore verification failed for backup $($backup.Id)."
         return $false
     }
+
+    # The recorded policies were just rolled back, so they are no longer ours.
+    [void](Clear-TMWindowsUpdateOwnedPolicies)
 
     if ($backup.Path) {
         try { New-Item -ItemType File -Path (Join-Path $backup.Path ".restored") -Force | Out-Null } catch {}

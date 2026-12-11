@@ -7,7 +7,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
-const SCRIPT_PATH = path.join(__dirname, "Windows&OfficeLicenseManagement");
+const SCRIPT_PATH = path.join(__dirname, "Windows&OfficeLicenseManagement.js");
 const SOURCE = fs.readFileSync(SCRIPT_PATH, "utf8").replace(/^\uFEFF/, "");
 
 // ---------------------------------------------------------------------------
@@ -1007,6 +1007,167 @@ test("responses never echo the PIN or a full key", () => {
   assert.strictEqual(raw.indexOf("2468"), -1, "PIN must not be echoed");
   assert.strictEqual(raw.indexOf("XXXXX-XXXXX"), -1, "full/masked key must not be echoed");
   assert.strictEqual(raw.indexOf("12345"), -1, "masked key suffix must not be echoed");
+});
+
+// ---------------------------------------------------------------------------
+// POST retry safety
+// ---------------------------------------------------------------------------
+
+test("a retry of the same scanId writes no duplicate rows", () => {
+  const env = makeEnv();
+  const first = post(env.api, makePayload());
+  assert.strictEqual(first.status, "inserted");
+
+  const devices = env.ss.getSheetByName("Devices");
+  devices.getRange(2, devices.column("Notes") + 1).setValue("kept");
+  const historyRows = countRows(env.ss, "ScanHistory");
+  const licenseRows = countRows(env.ss, "Licenses");
+  const eventRows = countRows(env.ss, "SyncEvents");
+
+  const retry = post(env.api, makePayload());
+  assert.strictEqual(retry.status, "updated");
+  assert.strictEqual(retry.duplicate, true);
+  assert.strictEqual(retry.historyRow, first.historyRow);
+  assert.strictEqual(retry.licenseRowsWritten, 0);
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), historyRows);
+  assert.strictEqual(countRows(env.ss, "Licenses"), licenseRows);
+  assert.strictEqual(countRows(env.ss, "SyncEvents"), eventRows);
+  assert.strictEqual(devices.cell(2, "Notes"), "kept");
+});
+
+test("a retry repairs missing licence rows without duplicating history", () => {
+  const env = makeEnv();
+  post(env.api, makePayload());
+  const licenses = env.ss.getSheetByName("Licenses");
+  licenses.getRange(2, 1, 3, licenses.getLastColumn()).clearContent();
+  assert.strictEqual(countRows(env.ss, "Licenses"), 0);
+  const historyRows = countRows(env.ss, "ScanHistory");
+
+  const retry = post(env.api, makePayload());
+  assert.strictEqual(retry.duplicate, true);
+  assert.strictEqual(retry.licenseRowsWritten, 3);
+  assert.strictEqual(countRows(env.ss, "Licenses"), 3);
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), historyRows);
+  assert.strictEqual(licenses.cell(2, "License_Record_ID"), "scan-1:windows:1");
+});
+
+test("a rescan with a new scanId appends a new licence history set", () => {
+  const env = makeEnv();
+  post(env.api, makePayload());
+  assert.strictEqual(countRows(env.ss, "Licenses"), 3);
+
+  const second = post(
+    env.api,
+    makePayload({
+      requestId: "req-2",
+      scan: { scanId: "scan-2", scannedAt: "2026-12-11T10:00:00.0000000+07:00" },
+    }),
+  );
+  assert.strictEqual(second.status, "updated");
+  assert.strictEqual(second.licenseRowsWritten, 3);
+  assert.strictEqual(countRows(env.ss, "Licenses"), 6);
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 2);
+});
+
+test("a different device cannot reuse a recorded scanId", () => {
+  const env = makeEnv();
+  post(env.api, makePayload());
+
+  const response = post(
+    env.api,
+    makePayload({ device: { deviceId: "dev-2", computerName: "PC-B" } }),
+  );
+  assert.strictEqual(response.status, "error");
+  assert.ok(/scanId/.test(response.message), "the error must name the scanId");
+  assert.strictEqual(countRows(env.ss, "Devices"), 1);
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 1);
+});
+
+test("a failed ScanHistory write rolls the whole scan back", () => {
+  const env = makeEnv();
+  env.ss.getSheetByName("ScanHistory").failSetValues = true;
+
+  const response = post(env.api, makePayload());
+  assert.strictEqual(response.status, "error");
+  assert.ok(/Rolled back/.test(response.message));
+  ["Devices", "ScanHistory", "Licenses", "SyncEvents"].forEach((name) => {
+    assert.strictEqual(countRows(env.ss, name), 0, name + " must be clean after rollback");
+  });
+});
+
+test("a failed Licenses write rolls the whole scan back", () => {
+  const env = makeEnv();
+  env.ss.getSheetByName("Licenses").failSetValues = true;
+
+  const response = post(env.api, makePayload());
+  assert.strictEqual(response.status, "error");
+  assert.ok(/Rolled back/.test(response.message), "the error must report the rollback");
+  ["Devices", "ScanHistory", "Licenses", "SyncEvents"].forEach((name) => {
+    assert.strictEqual(countRows(env.ss, name), 0, name + " must be clean after rollback");
+  });
+  assert.strictEqual(env.state.lockHeld, false);
+});
+
+test("a failed SyncEvents write rolls back and the retry succeeds", () => {
+  const env = makeEnv();
+  const events = env.ss.getSheetByName("SyncEvents");
+  events.failSetValues = true;
+
+  const failed = post(env.api, makePayload());
+  assert.strictEqual(failed.status, "error");
+  ["Devices", "ScanHistory", "Licenses", "SyncEvents"].forEach((name) => {
+    assert.strictEqual(countRows(env.ss, name), 0, name + " must be clean after rollback");
+  });
+
+  events.failSetValues = false;
+  const retry = post(env.api, makePayload());
+  assert.strictEqual(retry.status, "inserted");
+  assert.strictEqual(countRows(env.ss, "ScanHistory"), 1);
+  assert.strictEqual(countRows(env.ss, "Licenses"), 3);
+});
+
+// ---------------------------------------------------------------------------
+// Kill switch
+// ---------------------------------------------------------------------------
+
+test("the kill switch reads Thong_Ke!A1 and falls back to TM_KILL_SWITCH", () => {
+  const env = makeEnv();
+  env.ss.getSheetByName("Thong_Ke").getRange("A1").setValue("TAT");
+  const off = post(env.api, makePayload());
+  assert.strictEqual(off.status, "error");
+  assert.ok(/TAM KHOA/.test(off.message));
+  assert.strictEqual(countRows(env.ss, "Devices"), 0);
+
+  // Unconfigured means closed: a blank cell and no property must not open it.
+  env.ss.getSheetByName("Thong_Ke").getRange("A1").setValue("");
+  const unconfigured = post(env.api, makePayload());
+  assert.strictEqual(unconfigured.status, "error", "an unconfigured switch stays closed");
+  assert.ok(/TAM KHOA/.test(unconfigured.message));
+  assert.strictEqual(countRows(env.ss, "Devices"), 0);
+
+  env.state.properties.TM_KILL_SWITCH = "ON";
+  assert.strictEqual(
+    post(env.api, makePayload()).status,
+    "inserted",
+    "TM_KILL_SWITCH=ON opens the endpoint when A1 is blank",
+  );
+
+  const noSheet = makeEnv();
+  noSheet.ss.sheets = noSheet.ss.sheets.filter((sheet) => sheet.name !== "Thong_Ke");
+  assert.strictEqual(
+    post(noSheet.api, makePayload()).status,
+    "error",
+    "a missing Thong_Ke tab keeps the endpoint closed",
+  );
+  noSheet.state.properties.TM_KILL_SWITCH = "ON";
+  assert.strictEqual(post(noSheet.api, makePayload()).status, "inserted");
+
+  const offByProperty = makeEnv();
+  offByProperty.state.properties.TM_KILL_SWITCH = "OFF";
+  offByProperty.ss.getSheetByName("Thong_Ke").getRange("A1").setValue("");
+  const refused = post(offByProperty.api, makePayload());
+  assert.strictEqual(refused.status, "error");
+  assert.ok(/TM_KILL_SWITCH/.test(refused.message), "the refusal must name the switch");
 });
 
 // ---------------------------------------------------------------------------

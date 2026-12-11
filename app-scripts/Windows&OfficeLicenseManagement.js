@@ -368,7 +368,7 @@ function upsertDevice_(ss, payload) {
 
   if (deviceRows.length > 1) {
     // Duplicate identities: write nothing, keep the audit trail in ScanHistory.
-    return { action: "conflict", row: "" };
+    return { action: "conflict", row: "", previous: null, width: 0 };
   }
 
   const productNames = uniqueNonBlank_(
@@ -411,8 +411,9 @@ function upsertDevice_(ss, payload) {
     fields.First_Seen_At = scannedAt;
     fields.Last_Seen_At = scannedAt;
     fields.Notes = "";
-    sheet.appendRow(buildRow_(map, fields));
-    return { action: "inserted", row: sheet.getLastRow() };
+    const inserted = buildRow_(map, fields);
+    sheet.appendRow(inserted);
+    return { action: "inserted", row: sheet.getLastRow(), previous: null, width: inserted.length };
   }
 
   // Update in place: First_Seen_At and Notes are re-read and written back as-is.
@@ -424,7 +425,8 @@ function upsertDevice_(ss, payload) {
   fields.Notes = existing[map["Notes"]];
   const row = buildRow_(map, fields);
   sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
-  return { action: "updated", row: rowNumber };
+  // `previous` lets doPost put the old row back when a later write fails.
+  return { action: "updated", row: rowNumber, previous: existing, width: row.length };
 }
 
 // Appends one ScanHistory row. Always called, including for conflicts.
@@ -461,15 +463,15 @@ function appendScanHistory_(ss, payload, deviceAction, deviceRow) {
 }
 
 // One row per Windows key candidate, then one per Office license record.
-function appendLicenses_(ss, payload) {
+// `Licenses` is a per-scan history tab: License_Record_ID carries the scanId, so
+// a rescan with a new Scan_ID adds rows and a retry of the same scan adds none.
+function buildLicenseRows_(map, payload) {
   const device = asObject_(payload.device);
   const scan = asObject_(payload.scan);
   const inventory = asObject_(payload.inventory);
   const windows = asObject_(inventory.windows);
   const office = asArray_(inventory.officeLicenses);
   const options = asObject_(payload.options);
-  const sheet = getRequiredSheet_(ss, "Licenses");
-  const map = getHeaderMap_(sheet, SCHEMA_V2.Licenses);
 
   const scanId = text_(scan.scanId).trim();
   const deviceId = text_(device.deviceId).trim();
@@ -526,10 +528,22 @@ function appendLicenses_(ss, payload) {
     );
   }
 
+  return rows;
+}
+
+function appendLicenses_(ss, payload) {
+  const sheet = getRequiredSheet_(ss, "Licenses");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.Licenses);
+  const rows = buildLicenseRows_(map, payload);
+  const startRow = sheet.getLastRow() + 1;
   if (rows.length > 0) {
-    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+    sheet.getRange(startRow, 1, rows.length, rows[0].length).setValues(rows);
   }
-  return rows.length;
+  return {
+    startRow: rows.length > 0 ? startRow : 0,
+    count: rows.length,
+    width: rows.length > 0 ? rows[0].length : 0,
+  };
 }
 
 function appendSyncEvent_(ss, payload, decision, rowRef) {
@@ -547,6 +561,174 @@ function appendSyncEvent_(ss, payload, decision, rowRef) {
       Schema_Version: SCHEMA_VERSION,
     }),
   );
+  return sheet.getLastRow();
+}
+
+// ---------------------------------------------------------------------------
+// POST retry safety (idempotency by scanId, repair, rollback)
+// ---------------------------------------------------------------------------
+
+// Finds the ScanHistory row for a Scan_ID. The endpoint validates the tabs
+// before this runs, so a missing tab throws a clear "Missing header" error.
+function findScanRecord_(ss, scanId) {
+  const record = { found: false, historyRow: 0, deviceId: "", syncStatus: "", deviceRow: 0 };
+  const sheet = getRequiredSheet_(ss, "ScanHistory");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.ScanHistory);
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return record;
+  // Read the Scan_ID column only; fetch one full row after a match.
+  const ids = sheet.getRange(2, map["Scan_ID"] + 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (text_(ids[i][0]).trim() !== scanId) continue;
+    record.found = true;
+    record.historyRow = i + 2;
+    const width = Math.max(sheet.getLastColumn(), 1);
+    const row = sheet.getRange(record.historyRow, 1, 1, width).getValues()[0];
+    record.deviceId = text_(row[map["Device_ID"]]).trim();
+    record.syncStatus = text_(row[map["Sync_Status"]]).trim();
+    return record;
+  }
+  return record;
+}
+
+function findDeviceRow_(ss, deviceId) {
+  const sheet = getRequiredSheet_(ss, "Devices");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.Devices);
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return 0;
+  const ids = sheet.getRange(2, map["Device_ID"] + 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (text_(ids[i][0]).trim() === deviceId) return i + 2;
+  }
+  return 0;
+}
+
+function hasSyncEvent_(ss, requestId) {
+  const sheet = getRequiredSheet_(ss, "SyncEvents");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.SyncEvents);
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return false;
+  const ids = sheet.getRange(2, map["Request_ID"] + 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (text_(ids[i][0]).trim() === requestId) return true;
+  }
+  return false;
+}
+
+// A retry of a recorded scan must not add a second history/device/event row.
+// Only licence rows that are truly missing are added back, so a crash between
+// the history write and the licence write heals on the retry.
+function repairRecordedScan_(ss, payload, record) {
+  const sheet = getRequiredSheet_(ss, "Licenses");
+  const map = getHeaderMap_(sheet, SCHEMA_V2.Licenses);
+  const rows = buildLicenseRows_(map, payload);
+  const present = {};
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const ids = sheet.getRange(2, map["License_Record_ID"] + 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+      const id = text_(ids[i][0]).trim();
+      if (id) present[id] = true;
+    }
+  }
+  const missing = rows.filter(function (row) {
+    return !present[text_(row[map["License_Record_ID"]]).trim()];
+  });
+  if (missing.length > 0) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, missing.length, missing[0].length).setValues(missing);
+  }
+  let eventRowsWritten = 0;
+  if (text_(payload.requestId) && !hasSyncEvent_(ss, text_(payload.requestId))) {
+    appendSyncEvent_(
+      ss,
+      payload,
+      record.syncStatus === "conflict" ? "conflict" : "duplicate",
+      record.deviceRow,
+    );
+    eventRowsWritten = 1;
+  }
+  return { licenseRowsWritten: missing.length, eventRowsWritten: eventRowsWritten };
+}
+
+// Clears every row this request wrote, and puts the previous Devices row back.
+function rollbackPostWrite_(ss, write) {
+  const cleared = [];
+  const failed = [];
+  function clearRow(tab, row, width) {
+    if (!row) return;
+    try {
+      getRequiredSheet_(ss, tab).getRange(row, 1, 1, width).clearContent();
+      cleared.push(tab);
+    } catch (err) {
+      failed.push(tab);
+    }
+  }
+
+  clearRow("SyncEvents", write.eventRow, write.eventWidth);
+  if (write.licenseStartRow && write.licenseCount > 0) {
+    try {
+      getRequiredSheet_(ss, "Licenses")
+        .getRange(write.licenseStartRow, 1, write.licenseCount, write.licenseWidth)
+        .clearContent();
+      cleared.push("Licenses");
+    } catch (err) {
+      failed.push("Licenses");
+    }
+  }
+  clearRow("ScanHistory", write.historyRow, write.historyWidth);
+  if (write.device) {
+    try {
+      const devices = getRequiredSheet_(ss, "Devices");
+      if (write.device.action === "inserted") {
+        devices
+          .getRange(write.device.row, 1, 1, write.device.width || SCHEMA_V2.Devices.length)
+          .clearContent();
+        cleared.push("Devices");
+      } else if (
+        write.device.action === "updated" &&
+        write.device.previous &&
+        write.device.previous.length > 0
+      ) {
+        devices
+          .getRange(write.device.row, 1, 1, write.device.previous.length)
+          .setValues([write.device.previous]);
+        cleared.push("Devices");
+      }
+    } catch (err) {
+      failed.push("Devices");
+    }
+  }
+  try {
+    SpreadsheetApp.flush();
+  } catch (err) {
+    failed.push("flush");
+  }
+  return { cleared: cleared, failed: failed };
+}
+
+// Kill switch: Thong_Ke!A1 (MO/ON) wins when it has a value; otherwise the
+// script property TM_KILL_SWITCH is used; otherwise the endpoint stays closed.
+function readKillSwitch_(ss) {
+  const statSheet = ss.getSheetByName("Thong_Ke");
+  const cell = statSheet
+    ? String(statSheet.getRange("A1").getValue()).trim().toUpperCase()
+    : "";
+  if (cell !== "") {
+    return { on: cell === "MO" || cell === "ON", source: "Thong_Ke!A1", value: cell };
+  }
+  const property = String(
+    PropertiesService.getScriptProperties().getProperty("TM_KILL_SWITCH") || "",
+  )
+    .trim()
+    .toUpperCase();
+  if (property !== "") {
+    return {
+      on: property === "MO" || property === "ON",
+      source: "TM_KILL_SWITCH",
+      value: property,
+    };
+  }
+  return { on: false, source: "default", value: "" };
 }
 
 // ---------------------------------------------------------------------------
@@ -1142,15 +1324,14 @@ function doPost(e) {
   try {
     const ss = SpreadsheetApp.openByUrl(SS_URL);
 
-    // KIỂM TRA CÔNG TẮC BẬT/TẮT TẠI Ô A1 CỦA TAB "Thong_Ke"
-    const statSheet = ss.getSheetByName("Thong_Ke");
-    const switchStatus = statSheet
-      ? String(statSheet.getRange("A1").getValue()).trim().toUpperCase()
-      : "OFF";
-    if (switchStatus !== "MO" && switchStatus !== "ON") {
+    // CÔNG TẮC BẬT/TẮT: Thong_Ke!A1 (MO/ON), hoặc Script Property TM_KILL_SWITCH.
+    const killSwitch = readKillSwitch_(ss);
+    if (!killSwitch.on) {
       return jsonOutput_({
         status: "error",
-        message: "He thong dang TAM KHOA nhan du lieu!",
+        message:
+          "He thong dang TAM KHOA nhan du lieu! Set Thong_Ke!A1 to MO or ON, " +
+          "or set the script property TM_KILL_SWITCH to ON.",
       });
     }
 
@@ -1246,22 +1427,110 @@ function doPost(e) {
         getHeaderMap_(getRequiredSheet_(ss, tabNames[i]), SCHEMA_V2[tabNames[i]]);
       }
 
-      const result = upsertDevice_(ss, data);
-      const historyRow = appendScanHistory_(ss, data, result.action, result.row);
-      let licenseRowsWritten = 0;
-      if (result.action !== "conflict") {
-        licenseRowsWritten = appendLicenses_(ss, data);
+      // A retry of a scan that is already recorded writes nothing twice. It
+      // repairs only the rows a crash left missing and reports success.
+      const recorded = findScanRecord_(ss, scanId);
+      if (recorded.found) {
+        if (recorded.deviceId !== deviceId) {
+          return jsonOutput_({
+            requestId: requestId,
+            deviceId: deviceId,
+            schemaVersion: SCHEMA_VERSION,
+            status: "error",
+            message:
+              "scanId " +
+              scanId +
+              " is already recorded for Device_ID " +
+              recorded.deviceId +
+              "; this request has " +
+              deviceId +
+              ". Send a new scanId.",
+          });
+        }
+        recorded.deviceRow = findDeviceRow_(ss, deviceId);
+        const repaired = repairRecordedScan_(ss, data, recorded);
+        SpreadsheetApp.flush();
+        const duplicate = {
+          requestId: requestId,
+          deviceId: deviceId,
+          schemaVersion: SCHEMA_VERSION,
+          status: recorded.syncStatus === "conflict" ? "conflict" : "updated",
+          deviceAction: "duplicate",
+          deviceRow: recorded.deviceRow,
+          historyRow: recorded.historyRow,
+          licenseRowsWritten: repaired.licenseRowsWritten,
+          duplicate: true,
+          message:
+            "Scan " +
+            scanId +
+            " was already recorded; nothing was written twice." +
+            (repaired.licenseRowsWritten > 0
+              ? " Restored " + repaired.licenseRowsWritten + " missing licence row(s)."
+              : ""),
+        };
+        if (recorded.syncStatus === "conflict") {
+          duplicate.message =
+            "Scan " +
+            scanId +
+            " was recorded as a conflict; nothing was written twice." +
+            (repaired.licenseRowsWritten > 0
+              ? " Restored " + repaired.licenseRowsWritten + " missing licence row(s)."
+              : "");
+        }
+        return jsonOutput_(duplicate);
       }
-      appendSyncEvent_(ss, data, result.action, result.row);
-      SpreadsheetApp.flush();
+
+      const write = {
+        device: null,
+        historyRow: 0,
+        historyWidth: 0,
+        licenseStartRow: 0,
+        licenseCount: 0,
+        licenseWidth: 0,
+        eventRow: 0,
+        eventWidth: 0,
+      };
+      let result;
+      try {
+        result = upsertDevice_(ss, data);
+        write.device = result;
+        write.historyRow = appendScanHistory_(ss, data, result.action, result.row);
+        write.historyWidth = SCHEMA_V2.ScanHistory.length;
+        if (result.action !== "conflict") {
+          const licenses = appendLicenses_(ss, data);
+          write.licenseStartRow = licenses.startRow;
+          write.licenseCount = licenses.count;
+          write.licenseWidth = licenses.width;
+        }
+        write.eventRow = appendSyncEvent_(ss, data, result.action, result.row);
+        write.eventWidth = SCHEMA_V2.SyncEvents.length;
+        SpreadsheetApp.flush();
+      } catch (writeError) {
+        const rollback = rollbackPostWrite_(ss, write);
+        return jsonOutput_({
+          requestId: requestId,
+          deviceId: deviceId,
+          schemaVersion: SCHEMA_VERSION,
+          status: "error",
+          message:
+            "Write failed: " +
+            (writeError && writeError.message ? String(writeError.message) : String(writeError)) +
+            ". Rolled back: " +
+            (rollback.cleared.length > 0 ? rollback.cleared.join(", ") : "none") +
+            (rollback.failed.length > 0
+              ? "; rollback failed for " + rollback.failed.join(", ")
+              : "") +
+            ". Retry the same scanId without editing the sheet first.",
+        });
+      }
 
       const application = {
         requestId: requestId,
         deviceId: deviceId,
         deviceAction: result.action,
         deviceRow: result.row,
-        historyRow: historyRow,
-        licenseRowsWritten: licenseRowsWritten,
+        historyRow: write.historyRow,
+        licenseRowsWritten: write.licenseCount,
         schemaVersion: SCHEMA_VERSION,
         status: result.action,
       };

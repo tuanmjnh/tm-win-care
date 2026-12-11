@@ -77,10 +77,73 @@ Assert-Test -Name "Domain, WSUS, MDM and foreign policy are centrally managed" -
     return ($clean.Managed -eq $false)
 }
 
-Assert-Test -Name "Policy-only state is reported as possibly self-applied" -TestBlock {
-    $state = [pscustomobject]@{ PartOfDomain = $false; WsusServer = ""; MdmManaged = $false; PoliciesPresent = @('AUOptions', 'NoAutoUpdate') }
+Assert-Test -Name "Policy-only state without a TM-WinCare snapshot is refused" -TestBlock {
+    $state = [pscustomobject]@{
+        PartOfDomain = $false
+        WsusServer = ""
+        MdmManaged = $false
+        AUOptions = 3
+        NoAutoUpdate = 0
+        PoliciesPresent = @('AUOptions', 'NoAutoUpdate')
+    }
     $r = Test-TMWindowsUpdateCentrallyManaged -State $state
-    return ($r.Managed -eq $true -and $r.Reason -match '\[7\]')
+    return ($r.Managed -eq $true -and $r.SelfManaged -eq $false -and $r.Reason -match 'not set by TM-WinCare')
+}
+
+Assert-Test -Name "Policies that match the TM-WinCare snapshot are not centrally managed" -TestBlock {
+    $state = [pscustomobject]@{
+        PartOfDomain = $false
+        WsusServer = ""
+        MdmManaged = $false
+        AUOptions = 4
+        NoAutoUpdate = 0
+        PoliciesPresent = @("AUOptions", "NoAutoUpdate")
+        OwnedPolicies = @{ AUOptions = 4; NoAutoUpdate = 0 }
+    }
+    $r = Test-TMWindowsUpdateCentrallyManaged -State $state
+    return ($r.Managed -eq $false -and $r.SelfManaged -eq $true -and $r.OwnedReason -match "\[7\]")
+}
+
+Assert-Test -Name "Recommended stays allowed after its own first apply" -TestBlock {
+    $plan = Get-TMWindowsUpdatePlan -Mode Recommended
+    $afterFirst = [pscustomobject]@{ NoAutoUpdate = 0; AUOptions = 4; Services = @(); Tasks = @() }
+    if (-not (Test-TMWindowsUpdatePlanApplied -Plan $plan -State $afterFirst).Applied) { return $false }
+    $state = [pscustomobject]@{
+        PartOfDomain = $false
+        WsusServer = ""
+        MdmManaged = $false
+        AUOptions = 4
+        NoAutoUpdate = 0
+        PoliciesPresent = @("AUOptions", "NoAutoUpdate")
+        OwnedPolicies = @{ AUOptions = 4; NoAutoUpdate = 0 }
+    }
+    return (-not (Test-TMWindowsUpdateCentrallyManaged -State $state).Managed)
+}
+
+Assert-Test -Name "A policy changed after the TM-WinCare snapshot blocks changes" -TestBlock {
+    $state = [pscustomobject]@{
+        PartOfDomain = $false
+        WsusServer = ""
+        MdmManaged = $false
+        AUOptions = 2
+        NoAutoUpdate = 0
+        PoliciesPresent = @("AUOptions", "NoAutoUpdate")
+        OwnedPolicies = @{ AUOptions = 4; NoAutoUpdate = 0 }
+    }
+    return (Test-TMWindowsUpdateCentrallyManaged -State $state).Managed
+}
+
+Assert-Test -Name "A foreign policy next to the TM-WinCare snapshot blocks changes" -TestBlock {
+    $state = [pscustomobject]@{
+        PartOfDomain = $false
+        WsusServer = ""
+        MdmManaged = $false
+        AUOptions = 4
+        NoAutoUpdate = 0
+        PoliciesPresent = @("AUOptions", "NoAutoUpdate", "TargetGroup")
+        OwnedPolicies = @{ AUOptions = 4; NoAutoUpdate = 0 }
+    }
+    return (Test-TMWindowsUpdateCentrallyManaged -State $state).Managed
 }
 
 Assert-Test -Name "Plan verification reports missing values" -TestBlock {

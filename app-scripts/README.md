@@ -14,22 +14,57 @@ be renamed, reordered, or written to.
 3. **Project Settings > Script properties**, add `TM_PIN` with the shared
    operator PIN. The endpoint fails closed while `TM_PIN` is missing. Do not
    commit the PIN to the repository.
-4. In the editor run `setupSchemaV2` once. It creates/repairs the four tabs with
+4. **Open the kill switch.** The endpoint only accepts data while the switch is
+   on. It reads cell `A1` of the `Thong_Ke` tab first: `MO` or `ON` opens it and
+   any other value closes it. If that cell is blank, or the tab does not exist,
+   it reads the script property `TM_KILL_SWITCH` (`MO`/`ON` opens it). If
+   neither is set, the endpoint stays **closed** (fail-closed default). Create
+   the `Thong_Ke` tab with `A1 = ON` (or set `TM_KILL_SWITCH = ON`) before the
+   first scan, and set it to `OFF` to stop all writes in a hurry.
+5. In the editor run `setupSchemaV2` once. It creates/repairs the four tabs with
    the canonical header rows and is safe to re-run (headers are rewritten in
    place, never appended).
-5. **Deploy > New deployment > Web app**, execute as *Me*, access *Anyone* (the
+6. **Deploy > New deployment > Web app**, execute as *Me*, access *Anyone* (the
    client posts from Windows PowerShell without a Google session), then copy
    the `/exec` URL into the client configuration.
-6. **Restrict the spreadsheet's sharing.** Share it only with the technicians
+7. **Restrict the spreadsheet's sharing.** Share it only with the technicians
    who run the inventory, and remove any "Anyone with the link" access: the
    legacy `Danh_Sach_May` tab still holds full product keys.
-7. Rotate any PIN that was ever embedded in a public script, log, or chat: the
+8. Rotate any PIN that was ever embedded in a public script, log, or chat: the
    static PIN is a shared secret, not strong authentication.
 
 Keep `Danh_Sach_May` as a read-only rollback copy. `setupFormAndTrigger` and
 `getFormConfigForBat` remain for Google Form operators; form responses now land
 in `ScanHistory` as `Device_ID = UNRESOLVED:FORM`, `Sync_Status = unresolved`,
 and never touch `Devices`.
+
+## Writing a scan, retries and rollback
+
+Each scan is written inside one script lock. Before any write, the endpoint
+checks `ScanHistory` for the request's `scanId`:
+
+- **New `scanId`** — it upserts one `Devices` row, appends one `ScanHistory`
+  row, appends the `Licenses` rows for that scan and appends one `SyncEvents`
+  row. If any write or the final flush fails, it clears the rows it added, puts
+  back the previous `Devices` row and returns `status = error`. The client can
+  retry the same scan safely.
+- **Recorded `scanId`** — it writes nothing twice and returns the recorded
+  outcome with `duplicate = true` and `status = updated` (or `conflict`). A
+  crash between the history write and the licence write heals here: only the
+  missing `Licenses` rows are added back. A retry with the same `requestId`
+  adds no `SyncEvents` row; a retry with a new `requestId` adds one row with
+  `Decision = duplicate` for the audit trail.
+- **Same `scanId`, different `Device_ID`** — returns `status = error` and writes
+  nothing. The client must send a new `scanId`.
+
+## `Licenses` is per-scan history
+
+`Licenses` keeps one row per Windows key candidate and per Office record for
+each scan. `License_Record_ID` is `<scanId>:windows:<n>` or
+`<scanId>:office:<n>`, so it is unique per scan and a retry of the same scan
+cannot add a second copy. A rescan with a new `scanId` adds a new set of rows
+for that scan; it does not replace the previous set. To read the current
+licences of a device, use its newest `Scan_ID` (or the `Devices` row summary).
 
 ## Operator notes
 
@@ -99,7 +134,7 @@ the actual header names in your live sheet.
 
 | status | meaning |
 |---|---|
-| `inserted` / `updated` | scan applied; device row and history row written |
+| `inserted` / `updated` | scan applied; device row and history row written. A retry of a recorded `scanId` returns `updated` with `duplicate = true` and writes nothing twice. |
 | `conflict` | more than one `Devices` row has this `Device_ID`; scan recorded in `ScanHistory` (`Sync_Status = conflict`) and `SyncEvents` only |
 | `invalid` | payload failed schema/field validation (`field` names the first problem) |
 | `locked` | another sync held the script lock; retry |
@@ -126,6 +161,8 @@ matrix below must still be run on the real sheet.
 | 8 | Two Office products share suffix | Both license rows retained, match marked `Ambiguous` | `Licenses` has one row per Office record |
 | 9 | Apps Script returns an error | Client reports failure, not success | `status` not `inserted`/`updated` in the client output |
 | 10 | Two scans arrive concurrently | No duplicate device rows | `LockService` serialises them; one may return `locked` and be retried |
+| 11 | Same scan sent twice | No new `ScanHistory`, `Licenses` or `SyncEvents` rows | second response has `duplicate = true` |
+| 12 | Kill switch set to `OFF` | Scan refused, nothing written | `Thong_Ke!A1` or `TM_KILL_SWITCH`, message names the switch |
 
 After any manual correction of duplicate `Device_ID` rows, re-send the scan so
 the conflict is resolved and recorded in `SyncEvents`.
@@ -133,7 +170,7 @@ the conflict is resolved and recorded in `SyncEvents`.
 ## Local checks
 
 ```powershell
-Copy-Item "app-scripts\Windows&OfficeLicenseManagement" "$env:TEMP\tm-sheets.js"
+Copy-Item "app-scripts\Windows&OfficeLicenseManagement.js" "$env:TEMP\tm-sheets.js"
 node --check "$env:TEMP\tm-sheets.js"
 node app-scripts/selftest.js
 ```

@@ -13,6 +13,9 @@ result in the table at the end. Anything that fails is a release blocker.
 - A checkout of the branch under test, e.g. `D:\Applications\tm-win-care`.
 - The shared Google Apps Script `/exec` URL already configured in the client and the shared
   operator PIN at hand (never paste either into this file, an issue, or a commit).
+- The endpoint's kill switch is open: `Thong_Ke!A1` is `MO` or `ON`, or the script property
+  `TM_KILL_SWITCH` is `MO`/`ON`. A closed switch, and a switch that was never configured,
+  answers every scan with the `TAM KHOA` error.
 - For item 6, two Office product keys whose **last five characters are identical** (pick two
   MAK keys with matching tails from the volume-licence pool). If you cannot obtain such a
   pair, mark the item N/A on that machine and say why.
@@ -135,9 +138,15 @@ result in the table at the end. Anything that fails is a release blocker.
     **Pass:** `Devices` has **one** row for this PC, `First_Seen_At` unchanged,
     `Last_Seen_At` advanced, hand-written `Notes` preserved, `Schema_Version = 2`.
     `ScanHistory` gained exactly **one** row for the same `Device_ID` with a new `Scan_ID` and
-    `Sync_Status = ok`; `SyncEvents` shows `Decision = updated`. `Licenses` row count is
-    unchanged for this device. Device ID, not hostname, is the lookup key — optionally rename
-    the PC and rescan: the same row updates.
+    `Sync_Status = applied`; `SyncEvents` shows `Decision = updated`. `Licenses` is per-scan
+    history: the new `Scan_ID` adds one row per Windows key candidate and per Office record
+    for that scan, and the previous scan's rows stay. Device ID, not hostname, is the lookup
+    key — optionally rename the PC and rescan: the same row updates.
+
+    Then send the **same** scan again without scanning (repeat step 11 with the same payload).
+
+    **Pass:** the second response reports `duplicate = true` and writes no new `ScanHistory`,
+    `Licenses` or `SyncEvents` rows; `Devices` is still one row for this PC.
 
 13. If any scan was synced with full keys requested, delete that exported file and confirm the
     sheet was not sent unmasked keys unless full-key sync was explicitly chosen. Default runs
@@ -154,5 +163,6 @@ result in the table at the end. Anything that fails is a release blocker.
 | 5 | Advanced disable refused on domain-joined machine | ☐ | ☐ | |
 | 6 | Office removal refuses duplicate suffix | ☐ | ☐ | |
 | 7 | Second scan: one device row, one history row | ☐ | ☐ | |
+| 8 | Same scan retried: no duplicate rows | ☐ | ☐ | |
 
 Tester: ____________________  Date: ____________  Builds: Win10 __________ / Win11 __________
