@@ -3,11 +3,12 @@
 **Review date:** 2026-12-11  
 **Repository:** `tuanmjnh/tm-win-care`  
 **Base:** `main` — `78d8f0504cbed96aad796006d41f46edac3dd35b`  
-**Candidate:** `feat/v1.4-audit-upgrade` — `b5a819870a3d1715d05a1cb677763a228c93b3c1`
+**Candidate:** `feat/v1.4-audit-upgrade` — `b5a819870a3d1715d05a1cb677763a228c93b3c1`  
+**Status (2026-12-11, end of day):** merged into `main` as `2d60beb` and pushed to `origin/main`. The release version is now `1.4.0` (`c02bcb2`). The manual Windows 10/11 run is still open — see the outcome at the end of this file.
 
 ## 1. Decision
 
-**Do not merge this branch into `main` yet.** The branch is structurally complete and contains meaningful coverage, but the current source has at least one reproducible Windows Update logic conflict, the Google Sheets sync path needs retry/partial-write hardening, and the manual acceptance checklist contradicts the actual Apps Script behaviour. There is also no passing CI run for this branch and the Apps Script self-test is not wired into the release workflow.
+**Do not merge this branch into `main` yet** (this was the state at review time; the branch was merged later the same day — see the outcome at the end). The branch is structurally complete and contains meaningful coverage, but the current source has at least one reproducible Windows Update logic conflict, the Google Sheets sync path needs retry/partial-write hardening, and the manual acceptance checklist contradicts the actual Apps Script behaviour. There is also no passing CI run for this branch and the Apps Script self-test is not wired into the release workflow.
 
 This is a source review, not proof that the application has been run successfully on real Windows 10/11 machines or against the deployed Google Apps Script endpoint.
 
@@ -24,7 +25,7 @@ run is still open.
 | B4 | The kill switch reads `Thong_Ke!A1`, then the script property `TM_KILL_SWITCH`, and stays **closed** when neither is set. Both are documented in the deploy steps and the checklist. | Self-test kill-switch cases |
 | B5 | `.github/workflows/ci.yml` runs on `pull_request` and pushes to `main` / `feat/**`: Node syntax checks, the Apps Script self-tests, the four PowerShell suites, the build, the generated-artifact diff and the Windows PowerShell 5.1 parse check. `release.yml` stays tag-only. | Workflow file |
 
-Local run at that time: `node app-scripts/selftest.js` 38/38, PowerShell 7 + 13 + 19 + 14
+Local run at that time: `node app-scripts/selftest.js` 38/38, PowerShell 7 + 13 + 19 + 13
 cases, `scripts/build.ps1` succeeded, artifacts BOM-free and parsing under Windows PowerShell
 5.1. No Windows 10/11 machine and no live Apps Script deployment were used, so merge gate
 step 6 (manual checklist) and the real endpoint checks are still required.
@@ -147,33 +148,50 @@ The repository has 30 Apps Script self-test cases, but their presence is not evi
 | `tests/Unit/CoreTests.ps1` | 7 | No |
 | `tests/Unit/ModuleTests.ps1` | 13 | No |
 | `tests/Unit/LicenseTests.ps1` | 19 | No |
-| `tests/Unit/UpdateManagerTests.ps1` | 10 | No |
+| `tests/Unit/UpdateManagerTests.ps1` | 13 | No |
 | `app-scripts/selftest.js` | 38 | Yes (local, 2026-12-11) |
 
-The repository contains **49 PowerShell assertions and 30 Apps Script self-tests** by inspection. These are test cases present in source, not passing test results.
+The repository contains **52 PowerShell assertions and 38 Apps Script self-tests** by inspection. These are test cases present in source, not passing test results.
 
 ## 7. Recommended merge gate
 
 Merge only after all items below are completed:
 
-1. Fix B1 and add an idempotency test for repeated Recommended mode.
-2. Fix B2 by making POST retries safe and testing partial-write recovery.
-3. Resolve B3 by choosing the intended `Licenses` semantics and aligning implementation plus acceptance docs.
-4. Document/fix the B4 kill-switch setup requirement and verify the staging Apps Script deployment.
-5. Add B5 CI triggers and run Node self-tests plus the PowerShell suites and generated-artifact checks successfully.
-6. Run `docs/manual-smoke-checklist.md` on Windows 10 and Windows 11; record results, and mark any unsupported environment-specific test as N/A with a reason.
-7. Open a PR from `feat/v1.4-audit-upgrade` to `main`, review the final diff, and merge only when all checks pass.
+1. ~~Fix B1 and add an idempotency test for repeated Recommended mode.~~ Done.
+2. ~~Fix B2 by making POST retries safe and testing partial-write recovery.~~ Done.
+3. ~~Resolve B3 by choosing the intended `Licenses` semantics and aligning implementation plus acceptance docs.~~ Done.
+4. ~~Document/fix the B4 kill-switch setup requirement and verify the staging Apps Script deployment.~~ Documentation done; the staging deployment was **not** verified.
+5. ~~Add B5 CI triggers and run Node self-tests plus the PowerShell suites and generated-artifact checks successfully.~~ Done — CI run #1 on `main` (`2d60beb`) passed.
+6. Run `docs/manual-smoke-checklist.md` on Windows 10 and Windows 11; record results, and mark any unsupported environment-specific test as N/A with a reason. **Still open.**
+7. ~~Open a PR from `feat/v1.4-audit-upgrade` to `main`, review the final diff, and merge only when all checks pass.~~ Merged directly into `main` (`2d60beb`) at the owner's request; no PR was opened.
 
 ## 8. Useful source links
 
 - [Candidate branch](https://github.com/tuanmjnh/tm-win-care/tree/feat/v1.4-audit-upgrade)
-- [Windows Update Manager](https://github.com/tuanmjnh/tm-win-care/blob/feat/v1.4-audit-upgrade/src/Modules/WindowsUpdate/WindowsUpdate.ps1)
-- [Apps Script endpoint](https://github.com/tuanmjnh/tm-win-care/blob/feat/v1.4-audit-upgrade/app-scripts/Windows%26OfficeLicenseManagement.js)
-- [Apps Script self-test](https://github.com/tuanmjnh/tm-win-care/blob/feat/v1.4-audit-upgrade/app-scripts/selftest.js)
-- [Apps Script deployment / schema README](https://github.com/tuanmjnh/tm-win-care/blob/feat/v1.4-audit-upgrade/app-scripts/README.md)
-- [Release workflow](https://github.com/tuanmjnh/tm-win-care/blob/feat/v1.4-audit-upgrade/.github/workflows/release.yml)
-- [Manual smoke checklist](https://github.com/tuanmjnh/tm-win-care/blob/feat/v1.4-audit-upgrade/docs/manual-smoke-checklist.md)
+- [Windows Update Manager](https://github.com/tuanmjnh/tm-win-care/blob/main/src/Modules/WindowsUpdate/WindowsUpdate.ps1)
+- [Apps Script endpoint](https://github.com/tuanmjnh/tm-win-care/blob/main/app-scripts/Windows%26OfficeLicenseManagement.js)
+- [Apps Script self-test](https://github.com/tuanmjnh/tm-win-care/blob/main/app-scripts/selftest.js)
+- [Apps Script deployment / schema README](https://github.com/tuanmjnh/tm-win-care/blob/main/app-scripts/README.md)
+- [Release workflow](https://github.com/tuanmjnh/tm-win-care/blob/main/.github/workflows/release.yml)
+- [Manual smoke checklist](https://github.com/tuanmjnh/tm-win-care/blob/main/docs/manual-smoke-checklist.md)
 
 ---
 
-**Final recommendation:** keep `main` unchanged for now. The candidate branch is a strong upgrade foundation, but it is not merge-ready until the Windows Update idempotency conflict, Google Sheets retry/acceptance inconsistencies and CI coverage gaps are resolved and verified.
+## 9. Outcome (2026-12-11)
+
+All five blockers were fixed on `feat/v1.4-audit-upgrade` (`c9a5265`) and the branch was then
+simplified (`23e9fa2`), merged into `main` (`2d60beb`) and pushed. The version was bumped to
+`1.4.0` in `c02bcb2` so the artifacts match the release.
+
+Verified locally after the merge: selftest 38/38, CoreTests 7/7, ModuleTests 13/13, LicenseTests
+19/19, UpdateManagerTests 13/13, `scripts/build.ps1` success, artifacts free of a BOM and current
+against the source.
+
+Still open:
+
+- `docs/manual-smoke-checklist.md` on real Windows 10 and Windows 11 (step 6 above).
+- A real Apps Script deployment: the idempotency, rollback and kill-switch paths are proven only
+  against the mocked self-test environment.
+- No tag or GitHub Release was created yet.
+
+**Final recommendation (review time):** keep `main` unchanged for now. The candidate branch is a strong upgrade foundation, but it is not merge-ready until the Windows Update idempotency conflict, Google Sheets retry/acceptance inconsistencies and CI coverage gaps are resolved and verified.
