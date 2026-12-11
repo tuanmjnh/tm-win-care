@@ -32,7 +32,7 @@ endlocal
 exit /b
 : end batch / begin powershell #>
 #_POWERSHELL_START_#
-# TM-WinCare - Windows Optimization and Maintenance Toolkit v1.3.0
+# TM-WinCare - Windows Optimization and Maintenance Toolkit v1.4.0
 try { & chcp.com 65001 | Out-Null } catch {}
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::InputEncoding  = [System.Text.Encoding]::UTF8
@@ -42,8 +42,8 @@ $global:TM_CONFIG = @'
 {
   "name": "TM-WinCare",
   "displayName": "TM Windows Support Toolkit",
-  "version": "1.3.0",
-  "releaseDate": "2026-11-18",
+  "version": "1.4.0",
+  "releaseDate": "2026-12-11",
   "defaultLocale": "en-US",
   "supportedOS": ["10", "11"],
   "minimumBuild": 19041,
@@ -2096,7 +2096,7 @@ function New-TMSyncPayload {
     return [ordered]@{
         schemaVersion = 2
         requestId     = $RequestId
-        clientVersion = $(if ($global:TM_CONFIG) { $global:TM_CONFIG.version } else { '1.3.0' })
+        clientVersion = $(if ($global:TM_CONFIG) { $global:TM_CONFIG.version } else { '1.4.0' })
         secretPin     = $env:TM_WINCARE_PIN
         device        = [ordered]@{ deviceId = $Snapshot.DeviceIdentity.DeviceId; computerName = $Snapshot.Hardware.ComputerName }
         scan          = [ordered]@{ scanId = $Snapshot.ScanId; scannedAt = $Snapshot.ScannedAt }
@@ -6263,7 +6263,7 @@ function Show-BackupDetails {
 
 # === MAIN ENTRY POINT ===
 # TM-WinCare - Main Entry Point
-# TM-WinCare – Windows Optimization & Maintenance Toolkit v1.3.0
+# TM-WinCare – Windows Optimization & Maintenance Toolkit v1.4.0
 # Adheres to Section 4.1, 9, 10 of TM-WinCare-Architecture-v1.2.md
 
 # 1. Bootstrap Core & UI

@@ -613,7 +613,7 @@ function New-TMSyncPayload {
     return [ordered]@{
         schemaVersion = 2
         requestId     = $RequestId
-        clientVersion = $(if ($global:TM_CONFIG) { $global:TM_CONFIG.version } else { '1.3.0' })
+        clientVersion = $(if ($global:TM_CONFIG) { $global:TM_CONFIG.version } else { '1.4.0' })
         secretPin     = $env:TM_WINCARE_PIN
         device        = [ordered]@{ deviceId = $Snapshot.DeviceIdentity.DeviceId; computerName = $Snapshot.Hardware.ComputerName }
         scan          = [ordered]@{ scanId = $Snapshot.ScanId; scannedAt = $Snapshot.ScannedAt }

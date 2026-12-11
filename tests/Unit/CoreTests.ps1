@@ -35,7 +35,7 @@ function Assert-Test {
 . (Join-Path $srcRoot "Core/Bootstrap.ps1")
 
 Assert-Test -Name "Load Bootstrap & Application Configuration" -TestBlock {
-    return ($null -ne $global:TM_CONFIG -and $global:TM_CONFIG.version -eq "1.3.0")
+    return ($null -ne $global:TM_CONFIG -and $global:TM_CONFIG.version -eq "1.4.0")
 }
 
 # 2. Test System Info Detection

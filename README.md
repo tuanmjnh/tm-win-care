@@ -6,7 +6,7 @@
 
 > **Language / Ngôn ngữ:** **English (Default)** | [🇻🇳 Tiếng Việt (Tài liệu hướng dẫn Tiếng Việt)](docs/README.vi.md)  
 > **Platform Target:** **Windows 10** and **Windows 11** (Home / Pro / Enterprise)  
-> **Version:** **1.3.0** | **Safe by Default • Zero Dependencies • Offline Capable**
+> **Version:** **1.4.0** | **Safe by Default • Zero Dependencies • Offline Capable**
 
 TM-WinCare is an open-source, zero-dependency console toolkit designed for IT administrators, power users, and developers. It streamlines Windows post-installation setup, safe performance tuning, automated system repairs, LAN networking diagnostics, printer troubleshooting, and local AI/developer cache management.
 
@@ -54,7 +54,7 @@ Ideal for field technicians carrying tools on a USB drive:
 2. Download your preferred package:
    - **[`TM-WinCare-AIO.cmd`](https://github.com/tuanmjnh/tm-win-care/releases/latest/download/TM-WinCare-AIO.cmd)**: Single-file launcher. Automatically requests elevation and runs the full toolkit.
    - **[`Check-License.cmd`](https://github.com/tuanmjnh/tm-win-care/releases/latest/download/Check-License.cmd)**: Standalone 1-click license decoder & IT inventory synchronizer.
-   - **[`TM-WinCare-v1.3.0-Portable.zip`](https://github.com/tuanmjnh/tm-win-care/releases/latest/download/TM-WinCare-v1.3.0-Portable.zip)**: Full offline portable archive with modular code and catalog data.
+   - **[`TM-WinCare-v1.4.0-Portable.zip`](https://github.com/tuanmjnh/tm-win-care/releases/latest/download/TM-WinCare-v1.4.0-Portable.zip)**: Full offline portable archive with modular code and catalog data.
 3. Double-click `TM-WinCare-AIO.cmd` to start.
 
 ---

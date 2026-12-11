@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal EnableDelayedExpansion
-title TM-WinCare - Windows Optimization & Maintenance Toolkit v1.3.0
+title TM-WinCare - Windows Optimization & Maintenance Toolkit v1.4.0
 
 :: Set Working Directory to Script Directory
 cd /d "%~dp0"

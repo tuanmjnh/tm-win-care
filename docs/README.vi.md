@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=flat-square&logo=windows)](https://microsoft.com/windows)
 
-> **TM Windows Support** | Phiên bản: **1.3.0** | Ngày phát hành: **18/11/2026**  
+> **TM Windows Support** | Phiên bản: **1.4.0** | Ngày phát hành: **11/12/2026**  
 > Nền tảng mục tiêu: **Windows 10** và **Windows 11** (Home / Pro / Enterprise)
 
 TM-WinCare là bộ công cụ dòng lệnh (Console Toolkit) tiện ích, chạy trực tiếp trên Windows mà không cần cài đặt phần mềm bên ngoài, không cần database và hoạt động độc lập ngay cả khi máy tính offline. Công cụ tập trung vào việc hậu cài đặt Windows, tối ưu hóa an toàn, khắc phục lỗi hệ thống và xử lý nhanh các tác vụ máy in, mạng LAN nội bộ cho kỹ thuật viên IT.
@@ -166,8 +166,8 @@ Phiên bản của bộ công cụ được quản lý tại **`config/app.json`
 {
   "name": "TM-WinCare",
   "displayName": "TM Windows Support Toolkit",
-  "version": "1.3.0",
-  "releaseDate": "2026-11-18"
+  "version": "1.4.0",
+  "releaseDate": "2026-12-11"
 }
 ```
 
