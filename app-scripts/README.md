@@ -72,9 +72,14 @@ licences of a device, use its newest `Scan_ID` (or the `Devices` row summary).
   scan's row rewrite. Keep operator notes in `Notes`.
 - A form submission that cannot get the script lock within 30 s is dropped (the
   Google Form keeps the response, so it is recoverable by re-entry).
-- The PIN-protected `/exec` endpoint has no brute-force throttling or lockout
-  (deliberately deferred), so treat the deployment URL as a secret too and
-  rotate `TM_PIN` if it may have leaked.
+- The `/exec` endpoint locks itself after five wrong PINs within ten minutes.
+  The lock lasts ten minutes and is **global**, because Apps Script does not
+  expose the caller IP: a stranger can therefore block real scans for that
+  time. A correct PIN clears the counters. The state lives in the script
+  properties `TM_PIN_FAILURES`, `TM_PIN_WINDOW_START` and
+  `TM_PIN_LOCKED_UNTIL`; set `TM_PIN_LOCKED_UNTIL` to `0` to release a lock
+  early. Still treat the deployment URL as a secret and rotate `TM_PIN` if it
+  may have leaked.
 
 ## Legacy migration runbook (one-time backfill)
 

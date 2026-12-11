@@ -703,6 +703,45 @@ function readKillSwitch_(ss) {
   return { on: false, source: "unconfigured" };
 }
 
+// Brute-force guard: Apps Script does not expose the caller IP, so the lockout
+// is global. Five wrong PINs within ten minutes close the endpoint for ten
+// minutes; a correct PIN clears the counters.
+const PIN_FAILURE_LIMIT = 5;
+const PIN_FAILURE_WINDOW_MS = 10 * 60 * 1000;
+const PIN_LOCKOUT_MS = 10 * 60 * 1000;
+
+function pinLockRemainingMs_(now) {
+  const until = Number(
+    PropertiesService.getScriptProperties().getProperty("TM_PIN_LOCKED_UNTIL") || 0,
+  );
+  return until > now ? until - now : 0;
+}
+
+function recordPinFailure_(now) {
+  const props = PropertiesService.getScriptProperties();
+  const windowStart = Number(props.getProperty("TM_PIN_WINDOW_START") || 0);
+  let count = Number(props.getProperty("TM_PIN_FAILURES") || 0);
+  if (!windowStart || now - windowStart > PIN_FAILURE_WINDOW_MS) {
+    count = 0;
+    props.setProperty("TM_PIN_WINDOW_START", String(now));
+  }
+  count += 1;
+  if (count >= PIN_FAILURE_LIMIT) {
+    props.setProperty("TM_PIN_LOCKED_UNTIL", String(now + PIN_LOCKOUT_MS));
+    props.setProperty("TM_PIN_FAILURES", "0");
+    props.setProperty("TM_PIN_WINDOW_START", "0");
+    return;
+  }
+  props.setProperty("TM_PIN_FAILURES", String(count));
+}
+
+function clearPinFailures_() {
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty("TM_PIN_FAILURES", "0");
+  props.setProperty("TM_PIN_WINDOW_START", "0");
+  props.setProperty("TM_PIN_LOCKED_UNTIL", "0");
+}
+
 // ---------------------------------------------------------------------------
 // Legacy "Danh_Sach_May" -> schema v2 migration (dry-run first)
 // ---------------------------------------------------------------------------
@@ -1367,7 +1406,21 @@ function doPost(e) {
     const providedPin = data.secretPin === null || data.secretPin === undefined
       ? ""
       : String(data.secretPin);
+    const now = Date.now();
+    const lockedMs = pinLockRemainingMs_(now);
+    if (lockedMs > 0) {
+      return jsonOutput_({
+        requestId: requestId,
+        deviceId: deviceId,
+        status: "error",
+        message:
+          "Qua nhieu lan nhap sai ma PIN. Thu lai sau " +
+          Math.ceil(lockedMs / 60000) +
+          " phut.",
+      });
+    }
     if (providedPin !== expectedPin) {
+      recordPinFailure_(now);
       return jsonOutput_({
         requestId: requestId,
         deviceId: deviceId,
@@ -1375,6 +1428,7 @@ function doPost(e) {
         message: "Sai ma PIN bao mat!",
       });
     }
+    clearPinFailures_();
 
     const lock = LockService.getScriptLock();
     let acquired = false;

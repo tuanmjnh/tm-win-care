@@ -891,6 +891,56 @@ test("blank TM_PIN (empty string) is refused with nothing written", () => {
   assert.strictEqual(env.state.lockWaits.length, 0, "PIN is checked before the lock");
 });
 
+test("five wrong PINs lock the endpoint for ten minutes", () => {
+  const env = makeEnv();
+  for (let i = 0; i < 5; i++) {
+    const wrong = post(env.api, makePayload({ secretPin: "0000" }));
+    assert.strictEqual(wrong.status, "error");
+  }
+  const locked = post(env.api, makePayload({ secretPin: "2468" }));
+  assert.strictEqual(locked.status, "error", "the right PIN is refused while locked");
+  assert.ok(/phut/.test(locked.message), "the lockout must say how long to wait");
+  assert.ok(
+    Number(env.state.properties.TM_PIN_LOCKED_UNTIL) > Date.now(),
+    "the lockout must be recorded in the future",
+  );
+
+  ["Devices", "ScanHistory", "Licenses", "SyncEvents"].forEach((name) => {
+    assert.strictEqual(countRows(env.ss, name), 0, name + " must stay empty");
+  });
+  assert.strictEqual(env.state.lockWaits.length, 0, "the PIN is checked before the lock");
+});
+
+test("a correct PIN clears the failure counter", () => {
+  const env = makeEnv();
+  for (let i = 0; i < 4; i++) {
+    post(env.api, makePayload({ secretPin: "0000" }));
+  }
+  const first = post(env.api, makePayload());
+  assert.strictEqual(first.status, "inserted");
+  assert.strictEqual(env.state.properties.TM_PIN_FAILURES, "0");
+
+  for (let i = 0; i < 4; i++) {
+    post(env.api, makePayload({ requestId: "req-2", secretPin: "0000" }));
+  }
+  const second = post(
+    env.api,
+    makePayload({
+      requestId: "req-2",
+      scan: { scanId: "scan-2", scannedAt: "2026-12-10T10:00:00.0000000+07:00" },
+    }),
+  );
+  assert.strictEqual(second.status, "updated", "four failures after a success must not lock");
+});
+
+test("the lockout expires when its time passes", () => {
+  const env = makeEnv();
+  env.state.properties.TM_PIN_LOCKED_UNTIL = String(Date.now() - 1000);
+  const response = post(env.api, makePayload());
+  assert.strictEqual(response.status, "inserted");
+  assert.strictEqual(env.state.properties.TM_PIN_LOCKED_UNTIL, "0");
+});
+
 test("a form submission appends one unresolved ScanHistory row under the lock", () => {
   const env = makeEnv();
   const answers = {

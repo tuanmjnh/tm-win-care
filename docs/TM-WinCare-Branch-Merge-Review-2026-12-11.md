@@ -134,7 +134,7 @@ The repository has 30 Apps Script self-test cases, but their presence is not evi
 
 ## 5. Additional risks / limitations
 
-- `app-scripts/README.md` explicitly notes that the public `/exec` endpoint has no brute-force throttling or lockout. Because the Web App is deployed for anonymous callers, keep the PIN strong and rotate it if exposed; consider rate limiting/lockout before wider use.
+- ~~`app-scripts/README.md` explicitly notes that the public `/exec` endpoint has no brute-force throttling or lockout.~~ Resolved after the merge: the endpoint now locks itself globally for ten minutes after five wrong PINs, and the README documents the lock state properties. Because the Web App is deployed for anonymous callers, keep the PIN strong and rotate it if exposed.
 - The legacy `Danh_Sach_May` tab contains full Windows and Office product keys. Keep the spreadsheet restricted; do not share the workbook or backup XLSX broadly.
 - Legacy rows without UUID use a migration-only `HW:` identity built from `serial|model`, whereas the current client fingerprint includes `serial|manufacturer|model`. The documentation correctly warns that these IDs will not auto-match. Review the migration dry-run conflicts before importing.
 - The Apps Script self-test uses mocked in-memory Google services. It cannot prove the deployed Apps Script version, spreadsheet headers, permissions, script properties, kill-switch value or live network behaviour are correct.
@@ -183,9 +183,9 @@ All five blockers were fixed on `feat/v1.4-audit-upgrade` (`c9a5265`) and the br
 simplified (`23e9fa2`), merged into `main` (`2d60beb`) and pushed. The version was bumped to
 `1.4.0` in `c02bcb2` so the artifacts match the release.
 
-Verified locally after the merge: selftest 38/38, CoreTests 7/7, ModuleTests 13/13, LicenseTests
-19/19, UpdateManagerTests 13/13, `scripts/build.ps1` success, artifacts free of a BOM and current
-against the source.
+Verified locally after the merge: selftest 41/41 (three new cases cover the brute-force lockout),
+CoreTests 7/7, ModuleTests 13/13, LicenseTests 19/19, UpdateManagerTests 13/13, `scripts/build.ps1`
+success, artifacts free of a BOM and current against the source.
 
 Still open:
 
