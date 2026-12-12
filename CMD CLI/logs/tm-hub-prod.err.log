@@ -1,0 +1,3 @@
+[system-app] APP_ID is not set — run seed to bootstrap the system application (ARCHITECTURE §35).
+[ImportQueue] Redis unavailable — import queue is disabled. Start Redis (redis://localhost:6379) and restart dev server to enable.
+[MailQueue] Redis unavailable — mail queue is disabled. Start Redis (redis://localhost:6379) and restart dev server to enable.

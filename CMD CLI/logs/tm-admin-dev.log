@@ -1,0 +1,12 @@
+   ▲ Next.js 15.5.29
+   - Local:        http://localhost:5005
+   - Network:      http://192.168.1.159:5005
+   - Environments: .env
+
+ ✓ Starting...
+ ✓ Ready in 2.7s
+ ○ Compiling /middleware ...
+ ✓ Compiled /middleware in 796ms (159 modules)
+ ○ Compiling / ...
+ ✓ Compiled / in 16.9s (2645 modules)
+ GET / 200 in 924ms

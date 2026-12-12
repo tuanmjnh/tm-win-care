@@ -1,0 +1,2 @@
+[bot-runtime] store unavailable — supervisor idle (instances keep their last recorded state)
+[evidence-backfill] skipped: mongo down (session or evidence store unavailable)

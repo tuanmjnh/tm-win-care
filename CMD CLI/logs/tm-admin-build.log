@@ -1,0 +1,22 @@
+
+$ next build
+   ▲ Next.js 15.5.29
+   - Environments: .env
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 32.8s
+   Linting and checking validity of types ...
+Failed to compile.
+
+./components/admin/AdminWorkspace.tsx:275:7
+Type error: Property 'pricing' is missing in type '{ dashboard: string[]; pos: string[]; orders: string[]; shipping: string[]; quotations: string[]; products: string[]; inventory: string[]; customers: string[]; inquiries: string[]; promotions: string[]; purchasing: string[]; ... 15 more ...; languages: string[]; }' but required in type 'Record<NavTab, readonly string[]>'.
+
+[0m [90m 273 |[39m ] [36mas[39m [36mconst[39m[33m;[39m
+ [90m 274 |[39m
+[31m[1m>[22m[39m[90m 275 |[39m [36mconst[39m [33mTAB_ENDPOINTS[39m[33m:[39m [33mRecord[39m[33m<[39m[33mNavTab[39m[33m,[39m readonly string[][33m>[39m [33m=[39m {
+ [90m     |[39m       [31m[1m^[22m[39m
+ [90m 276 |[39m   dashboard[33m:[39m [[32m'/api/posts'[39m[33m,[39m [32m'/api/products'[39m[33m,[39m [32m'/api/orders'[39m[33m,[39m [32m'/api/customers'[39m[33m,[39m [32m'/api/categories'[39m][33m,[39m
+ [90m 277 |[39m   pos[33m:[39m [[32m'/api/products'[39m[33m,[39m [32m'/api/categories'[39m[33m,[39m [32m'/api/customers'[39m[33m,[39m [32m'/api/promotions'[39m[33m,[39m [32m'/api/orders'[39m][33m,[39m
+ [90m 278 |[39m   orders[33m:[39m [[32m'/api/orders'[39m[33m,[39m [32m'/api/products'[39m][33m,[39m[0m
+Next.js build worker exited with code: 1 and signal: null
+[ELIFECYCLE] Command failed with exit code 1.

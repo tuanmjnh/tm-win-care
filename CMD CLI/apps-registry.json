@@ -1,0 +1,963 @@
+{
+  "version": 3,
+  "root": "D:\\Applications",
+  "language": "vi",
+  "updatedAt": "2026-12-12 10:46:35",
+  "apps": [
+    {
+      "key": "node|d:\\applications\\browsermcp",
+      "name": "browsermcp",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\browsermcp",
+      "defaultMode": "build",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\browsermcp",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": null,
+      "prod": null
+    },
+    {
+      "key": "node|d:\\applications\\monaw\\frontend",
+      "name": "monaw/frontend",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\monaw\\frontend",
+      "defaultMode": "dev",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "npm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\monaw\\frontend",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "npm",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\Applications\\monaw\\frontend",
+        "entry": "",
+        "source": "package.json:scripts.dev"
+      },
+      "prod": null
+    },
+    {
+      "key": "node|d:\\applications\\nuxt4-cms",
+      "name": "nuxt4-cms",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\nuxt4-cms",
+      "defaultMode": "dev",
+      "port": 3100,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\nuxt4-cms",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\Applications\\nuxt4-cms",
+        "entry": "",
+        "source": "package.json:scripts.dev"
+      },
+      "prod": null
+    },
+    {
+      "key": "node|d:\\applications\\nuxt4-site-sentuan",
+      "name": "nuxt4-site-sentuan",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\nuxt4-site-sentuan",
+      "defaultMode": "dev",
+      "port": 3102,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\nuxt4-site-sentuan",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\Applications\\nuxt4-site-sentuan",
+        "entry": "",
+        "source": "package.json:scripts.dev"
+      },
+      "prod": null
+    },
+    {
+      "key": "node|d:\\applications\\nuxt4-website",
+      "name": "nuxt4-website",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\nuxt4-website",
+      "defaultMode": "dev",
+      "port": 3101,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\nuxt4-website",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\Applications\\nuxt4-website",
+        "entry": "",
+        "source": "package.json:scripts.dev"
+      },
+      "prod": null
+    },
+    {
+      "key": "node|d:\\applications\\tm-actions",
+      "name": "tm-actions",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-actions",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "npm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-actions",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "npm",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\Applications\\tm-actions",
+        "entry": "",
+        "source": "package.json:scripts.dev"
+      },
+      "prod": {
+        "cmd": "node",
+        "args": [
+          "D:\\Applications\\tm-actions\\dist\\index.js"
+        ],
+        "cwd": "D:\\Applications\\tm-actions",
+        "entry": "D:\\Applications\\tm-actions\\dist\\index.js",
+        "source": "dist\\index.js"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tm-admin",
+      "name": "tm-admin",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-admin",
+      "defaultMode": "prod",
+      "port": 5105,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-admin",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev:local"
+        ],
+        "cwd": "D:\\Applications\\tm-admin",
+        "entry": "",
+        "source": "package.json:scripts.dev:local"
+      },
+      "prod": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "D:\\Applications\\tm-admin",
+        "entry": "",
+        "source": "package.json:scripts.start"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tm-document",
+      "name": "tm-document",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-document",
+      "defaultMode": "prod",
+      "port": 5104,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-document",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev:local"
+        ],
+        "cwd": "D:\\Applications\\tm-document",
+        "entry": "",
+        "source": "package.json:scripts.dev:local"
+      },
+      "prod": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "D:\\Applications\\tm-document",
+        "entry": "",
+        "source": "package.json:scripts.start"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tm-hub",
+      "name": "tm-hub",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-hub",
+      "defaultMode": "prod",
+      "port": 4100,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-hub",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\Applications\\tm-hub",
+        "entry": "",
+        "source": "package.json:scripts.dev"
+      },
+      "prod": {
+        "cmd": "node",
+        "args": [
+          "D:\\Applications\\tm-hub\\.output\\server\\index.mjs"
+        ],
+        "cwd": "D:\\Applications\\tm-hub",
+        "entry": "D:\\Applications\\tm-hub\\.output\\server\\index.mjs",
+        "source": ".output\\server\\index.mjs"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tm-lingo",
+      "name": "tm-lingo",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-lingo",
+      "defaultMode": "prod",
+      "port": 5101,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-lingo",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev:local"
+        ],
+        "cwd": "D:\\Applications\\tm-lingo",
+        "entry": "",
+        "source": "package.json:scripts.dev:local"
+      },
+      "prod": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "D:\\Applications\\tm-lingo",
+        "entry": "",
+        "source": "package.json:scripts.start"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tm-platform",
+      "name": "tm-platform",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-platform",
+      "defaultMode": "build",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-platform",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": null,
+      "prod": null
+    },
+    {
+      "key": "node|d:\\applications\\tm-site",
+      "name": "tm-site",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-site",
+      "defaultMode": "prod",
+      "port": 5106,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-site",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev:local"
+        ],
+        "cwd": "D:\\Applications\\tm-site",
+        "entry": "",
+        "source": "package.json:scripts.dev:local"
+      },
+      "prod": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "D:\\Applications\\tm-site",
+        "entry": "",
+        "source": "package.json:scripts.start"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tm-social-hub",
+      "name": "tm-social-hub",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-social-hub",
+      "defaultMode": "dev",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-social-hub",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\Applications\\tm-social-hub",
+        "entry": "",
+        "source": "package.json:scripts.dev"
+      },
+      "prod": null
+    },
+    {
+      "key": "node|d:\\applications\\tm-studio-gemini",
+      "name": "tm-studio-gemini",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-studio-gemini",
+      "defaultMode": "prod",
+      "port": 5102,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-studio-gemini",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev:local"
+        ],
+        "cwd": "D:\\Applications\\tm-studio-gemini",
+        "entry": "",
+        "source": "package.json:scripts.dev:local"
+      },
+      "prod": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "D:\\Applications\\tm-studio-gemini",
+        "entry": "",
+        "source": "package.json:scripts.start"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tm-trading",
+      "name": "tm-trading",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-trading",
+      "defaultMode": "prod",
+      "port": 4101,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-trading",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev"
+        ],
+        "cwd": "D:\\Applications\\tm-trading",
+        "entry": "",
+        "source": "package.json:scripts.dev"
+      },
+      "prod": {
+        "cmd": "node",
+        "args": [
+          "D:\\Applications\\tm-trading\\.output\\server\\index.mjs"
+        ],
+        "cwd": "D:\\Applications\\tm-trading",
+        "entry": "D:\\Applications\\tm-trading\\.output\\server\\index.mjs",
+        "source": ".output\\server\\index.mjs"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-agent.exe",
+      "name": "tm-trading-agent",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-agent"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-agent"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-agent.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-agent.exe",
+        "source": "target\\release\\tm-trading-agent.exe"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-ai-worker.exe",
+      "name": "tm-trading-ai-worker",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-ai-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-ai-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-ai-worker.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-ai-worker.exe",
+        "source": "target\\release\\tm-trading-ai-worker.exe"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-desktop.exe",
+      "name": "tm-trading-desktop",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-desktop"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-desktop"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-desktop.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-desktop.exe",
+        "source": "target\\release\\tm-trading-desktop.exe"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-management-api.exe",
+      "name": "tm-trading-management-api",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-management-api"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-management-api"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-management-api.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-management-api.exe",
+        "source": "target\\release\\tm-trading-management-api.exe"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-market-worker.exe",
+      "name": "tm-trading-market-worker",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-market-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-market-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-market-worker.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-market-worker.exe",
+        "source": "target\\release\\tm-trading-market-worker.exe"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-news-worker.exe",
+      "name": "tm-trading-news-worker",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-news-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-news-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-news-worker.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-news-worker.exe",
+        "source": "target\\release\\tm-trading-news-worker.exe"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-notification-worker.exe",
+      "name": "tm-trading-notification-worker",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-notification-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-notification-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-notification-worker.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-notification-worker.exe",
+        "source": "target\\release\\tm-trading-notification-worker.exe"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-research-worker.exe",
+      "name": "tm-trading-research-worker",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-research-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-research-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-research-worker.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-research-worker.exe",
+        "source": "target\\release\\tm-trading-research-worker.exe"
+      }
+    },
+    {
+      "key": "rust|d:\\applications\\tm-trading-rust\\target\\release\\tm-trading-sample-worker.exe",
+      "name": "tm-trading-sample-worker",
+      "stack": "Rust",
+      "projectPath": "D:\\Applications\\tm-trading-rust",
+      "defaultMode": "prod",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "cargo",
+        "args": [
+          "build",
+          "--release",
+          "--bin",
+          "tm-trading-sample-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "dev": {
+        "cmd": "cargo",
+        "args": [
+          "run",
+          "--bin",
+          "tm-trading-sample-worker"
+        ],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "",
+        "source": "Cargo.toml"
+      },
+      "prod": {
+        "cmd": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-sample-worker.exe",
+        "args": [],
+        "cwd": "D:\\Applications\\tm-trading-rust",
+        "entry": "D:\\Applications\\tm-trading-rust\\target\\release\\tm-trading-sample-worker.exe",
+        "source": "target\\release\\tm-trading-sample-worker.exe"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tm-youtube",
+      "name": "tm-youtube",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\tm-youtube",
+      "defaultMode": "prod",
+      "port": 5103,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Applications\\tm-youtube",
+        "entry": "",
+        "source": "package.json:scripts.build"
+      },
+      "dev": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "dev:local"
+        ],
+        "cwd": "D:\\Applications\\tm-youtube",
+        "entry": "",
+        "source": "package.json:scripts.dev:local"
+      },
+      "prod": {
+        "cmd": "pnpm",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "D:\\Applications\\tm-youtube",
+        "entry": "",
+        "source": "package.json:scripts.start"
+      }
+    },
+    {
+      "key": "node|d:\\applications\\tokeneconomizer",
+      "name": "TokenEconomizer",
+      "stack": "Node",
+      "projectPath": "D:\\Applications\\TokenEconomizer",
+      "defaultMode": "build",
+      "port": null,
+      "enabled": true,
+      "showWindow": false,
+      "env": [],
+      "build": null,
+      "dev": null,
+      "prod": null
+    }
+  ]
+}

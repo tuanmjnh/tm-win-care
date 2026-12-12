@@ -1,0 +1,620 @@
+
+$ cross-env NODE_OPTIONS=--max-old-space-size=8192 nuxt build
+Building Nuxt for production...
+● Loading Nuxt config
+● Nuxt 4.6.4 (with Nitro 2.13.6, Vite 8.3.8 and Vue 3.5.45)
+● Setting up modules
+● Preparing app
+[36mℹ[39m Nuxt Icon server bundle mode is set to [36mlocal[39m
+● Nitro preset: node-server
+● Generating types
+
+[43m[30m WARN [39m[49m Duplicated imports "LoginStartResponse", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+
+
+[43m[30m WARN [39m[49m Duplicated imports "RegisterStartResponse", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+
+
+[43m[30m WARN [39m[49m Duplicated imports "PasskeyInfo", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+
+[36mℹ[39m Nuxt Icon client bundle consist of [36m43[39m icons with [36m10.40KB[39m(uncompressed) in size
+● Bundling client
+[36mℹ[39m Building client...
+[36mℹ[39m [36mvite v8.3.8 [32mbuilding client environment for production...[36m[39m
+transforming...
+● Bundling client (5.09s · 12.1s)
+● Bundling client (10.1s · 17.1s)
+✓ 3034 modules transformed.
+rendering chunks...
+computing gzip size...
+[36mℹ[39m node_modules/.cache/nuxt/.nuxt/dist/client/manifest.json                            93.12 kB │ gzip:  10.44 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/FolderTree.CEappnJB.css             0.05 kB │ gzip:   0.07 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BottomNav.eEngxZy1.css              0.07 kB │ gzip:   0.08 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/editor.5RlMmyWG.css                 0.08 kB │ gzip:   0.09 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/EditorImage.BOxwqpII.css            0.12 kB │ gzip:   0.11 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/SettingsSlideover.aYbaXZbu.css      0.34 kB │ gzip:   0.24 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/inbox.ObNXvKWR.css                  0.46 kB │ gzip:   0.23 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/error-500.CvHc-8w8.css              1.95 kB │ gzip:   0.72 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/error-404.DIvNuzrk.css              2.70 kB │ gzip:   0.92 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/JsonEditor.BgRXol6R.css             3.62 kB │ gzip:   1.02 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/entry.BZH8C6kb.css                294.25 kB │ gzip:  42.69 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DuOERtv9.js                         0.02 kB │ gzip:   0.04 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DulEO_1w.js                         0.02 kB │ gzip:   0.04 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DHihWhf5.js                         0.04 kB │ gzip:   0.06 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BDNMzG2s.js                         0.08 kB │ gzip:   0.09 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Doa0KdGZ.js                         0.10 kB │ gzip:   0.12 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Bepa7Cpq.js                         0.13 kB │ gzip:   0.13 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CW5yVdOj.js                         0.13 kB │ gzip:   0.14 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/EPdRm0C6.js                         0.15 kB │ gzip:   0.14 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CFJyKJj5.js                         0.15 kB │ gzip:   0.14 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/09kRsZ_M.js                         0.15 kB │ gzip:   0.13 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Tcti5Eov.js                         0.17 kB │ gzip:   0.15 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B7DNwykv.js                         0.17 kB │ gzip:   0.15 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DWEoD8ZB.js                         0.18 kB │ gzip:   0.13 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BSb1aNir.js                         0.19 kB │ gzip:   0.16 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Djt2dsao.js                         0.19 kB │ gzip:   0.16 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BEk_ZysG.js                         0.21 kB │ gzip:   0.18 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CwQZKSDV.js                         0.21 kB │ gzip:   0.17 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/KpO_3Yoo.js                         0.21 kB │ gzip:   0.18 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CBS2ggoE.js                         0.23 kB │ gzip:   0.19 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B756i5eI.js                         0.25 kB │ gzip:   0.20 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Dc6DZ0yn.js                         0.29 kB │ gzip:   0.22 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BhH_BMDW.js                         0.31 kB │ gzip:   0.22 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DowGLIrO.js                         0.37 kB │ gzip:   0.27 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CYCMmBI1.js                         0.37 kB │ gzip:   0.22 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B1cyklkD.js                         0.40 kB │ gzip:   0.29 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Cj7f7jGU.js                         0.45 kB │ gzip:   0.30 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DZztm173.js                         0.45 kB │ gzip:   0.30 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BIY0ZTYL.js                         0.45 kB │ gzip:   0.30 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Bhj6iNsT.js                         0.46 kB │ gzip:   0.31 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D-6A0YEr.js                         0.48 kB │ gzip:   0.32 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BSXYHv0Z.js                         0.48 kB │ gzip:   0.28 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CKIyXJ0k.js                         0.50 kB │ gzip:   0.30 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/3pEKJpD3.js                         0.55 kB │ gzip:   0.36 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D9LfVjRi.js                         0.56 kB │ gzip:   0.35 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/yJRNZF57.js                         0.60 kB │ gzip:   0.35 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Cz1BoMv2.js                         0.61 kB │ gzip:   0.35 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BuJ6F0Xl.js                         0.62 kB │ gzip:   0.38 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DzQGYy8z.js                         0.67 kB │ gzip:   0.40 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/_mXmPile.js                         0.69 kB │ gzip:   0.42 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/XKyaHtl9.js                         0.72 kB │ gzip:   0.42 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BujKp7DX.js                         0.73 kB │ gzip:   0.43 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DfSxcp2c.js                         0.73 kB │ gzip:   0.45 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Bw3Fay9h.js                         0.78 kB │ gzip:   0.42 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BUWI2r2s.js                         0.79 kB │ gzip:   0.46 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/iYqMUbn9.js                         0.83 kB │ gzip:   0.48 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CIJOt-tJ.js                         0.84 kB │ gzip:   0.49 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CkxGUYcd.js                         0.84 kB │ gzip:   0.45 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Blx4YTsr.js                         0.90 kB │ gzip:   0.51 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CIJlOTkR.js                         0.90 kB │ gzip:   0.56 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B3n6ihjd.js                         0.91 kB │ gzip:   0.54 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/q09d57gY.js                         0.93 kB │ gzip:   0.52 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/yu48mUri.js                         0.95 kB │ gzip:   0.53 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/C_WTE8PX.js                         0.95 kB │ gzip:   0.49 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BdgbqMdo.js                         0.97 kB │ gzip:   0.42 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D0IIkGKd.js                         1.00 kB │ gzip:   0.47 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/LczgkNfS.js                         1.01 kB │ gzip:   0.60 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Oe4EjeI9.js                         1.03 kB │ gzip:   0.47 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DiSFw9iW.js                         1.08 kB │ gzip:   0.64 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/NZZL96Y9.js                         1.09 kB │ gzip:   0.48 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B_-NimY1.js                         1.10 kB │ gzip:   0.60 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CSOluZDK.js                         1.11 kB │ gzip:   0.61 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B5yft2Ed.js                         1.16 kB │ gzip:   0.65 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DN0BTljC.js                         1.20 kB │ gzip:   0.57 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DIY46tX3.js                         1.26 kB │ gzip:   0.51 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/C51eUsQ7.js                         1.28 kB │ gzip:   0.50 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CtQ3rTw_.js                         1.30 kB │ gzip:   0.65 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D2y90uRY.js                         1.36 kB │ gzip:   0.78 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DOJ-NVUv.js                         1.40 kB │ gzip:   0.76 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/COyaiqrZ.js                         1.42 kB │ gzip:   0.69 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Bv4mKVXf.js                         1.45 kB │ gzip:   0.70 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D5qqtT4T.js                         1.47 kB │ gzip:   0.75 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BOAvb0qz.js                         1.48 kB │ gzip:   0.81 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DIrDE24H.js                         1.55 kB │ gzip:   0.73 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D39Dt5po.js                         1.58 kB │ gzip:   0.81 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DtRilNKe.js                         1.59 kB │ gzip:   0.74 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/gd0lx7MY.js                         1.62 kB │ gzip:   0.83 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BvLkiOtN.js                         1.69 kB │ gzip:   0.75 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CqJ1XyN9.js                         2.08 kB │ gzip:   0.98 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CGhj4nhw.js                         2.12 kB │ gzip:   1.03 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DblRb8Ha.js                         2.18 kB │ gzip:   1.13 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/h7-jfJRK.js                         2.18 kB │ gzip:   0.86 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BfLiJkBe.js                         2.20 kB │ gzip:   0.98 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CA17fQ0i.js                         2.21 kB │ gzip:   0.99 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D8agjMqv.js                         2.22 kB │ gzip:   0.97 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CHf4Fp5e.js                         2.25 kB │ gzip:   0.98 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CAPJ-JlO.js                         2.33 kB │ gzip:   1.08 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BP4gcPmv.js                         2.38 kB │ gzip:   1.01 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BdAn0fDr.js                         2.46 kB │ gzip:   1.23 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D_me1fwx.js                         2.46 kB │ gzip:   1.08 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BBOPs8lX.js                         2.57 kB │ gzip:   1.27 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Ca7pTJo3.js                         2.58 kB │ gzip:   1.24 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/fZAOH2QC.js                         2.61 kB │ gzip:   1.07 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BegTG_F-.js                         2.65 kB │ gzip:   1.16 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/VpbuF-T5.js                         2.71 kB │ gzip:   1.24 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BlFiLnu5.js                         2.72 kB │ gzip:   1.19 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/ChrSlsDr.js                         2.76 kB │ gzip:   1.23 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Cwa4Zgo-.js                         2.77 kB │ gzip:   1.26 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DPufLkPH.js                         2.79 kB │ gzip:   1.27 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D3JnfBIR.js                         2.82 kB │ gzip:   1.22 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BiFXZHTz.js                         2.86 kB │ gzip:   1.21 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CBYkSX2w.js                         2.89 kB │ gzip:   1.40 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DT6Nhh7I.js                         2.90 kB │ gzip:   1.28 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/9UZZ2UWo.js                         2.96 kB │ gzip:   1.24 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Dn3fqmiZ.js                         3.00 kB │ gzip:   1.67 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/ses9sHZQ.js                         3.09 kB │ gzip:   1.47 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DFvBHQhV.js                         3.17 kB │ gzip:   1.29 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/C-rJmIv2.js                         3.17 kB │ gzip:   1.37 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Q-K0X2PR.js                         3.29 kB │ gzip:   1.35 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/THD3tzhE.js                         3.35 kB │ gzip:   1.50 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DgN--vqs.js                         3.58 kB │ gzip:   1.52 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DZRQVkku.js                         3.61 kB │ gzip:   1.46 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Dx82vozK.js                         3.64 kB │ gzip:   1.62 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/2S7FlAdZ.js                         3.69 kB │ gzip:   1.54 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Kibu-E7h.js                         3.74 kB │ gzip:   1.66 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/caqGUqow.js                         3.77 kB │ gzip:   1.53 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DKBJfllm.js                         3.84 kB │ gzip:   1.54 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DrYMuR1z.js                         4.06 kB │ gzip:   1.61 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/nMG6OXwj.js                         4.09 kB │ gzip:   1.75 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DGqF_UXv.js                         4.21 kB │ gzip:   1.93 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DEDgPYvv.js                         4.30 kB │ gzip:   1.42 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CY-ZPpmc.js                         4.46 kB │ gzip:   2.20 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DeZDNd3K.js                         4.46 kB │ gzip:   1.91 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CGBCIRrq.js                         4.59 kB │ gzip:   1.71 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D0gqteo2.js                         4.61 kB │ gzip:   2.21 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DHzxcLUt.js                         4.84 kB │ gzip:   2.22 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/e-auP8c6.js                         4.88 kB │ gzip:   1.73 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BRycgCId.js                         4.88 kB │ gzip:   1.99 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DU4QATv7.js                         5.02 kB │ gzip:   2.21 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DRr-I37C.js                         5.17 kB │ gzip:   1.92 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BH37NZxp.js                         5.33 kB │ gzip:   2.44 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CXrWZq1W.js                         5.41 kB │ gzip:   2.03 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/r9pRgoaJ.js                         5.42 kB │ gzip:   2.45 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DsaCEO5U.js                         5.48 kB │ gzip:   2.16 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Bd17z0YL.js                         5.65 kB │ gzip:   2.20 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B3cn1RJn.js                         5.74 kB │ gzip:   2.31 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Dv8KJQEk.js                         5.84 kB │ gzip:   2.46 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CMxPxsB5.js                         5.86 kB │ gzip:   1.91 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Cf5lJzxB.js                         5.93 kB │ gzip:   2.19 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Cn2i7lJz.js                         6.06 kB │ gzip:   2.69 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BYkdu6Mv.js                         6.19 kB │ gzip:   2.59 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Bs0QHEwB.js                         6.19 kB │ gzip:   2.38 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DClQ1B61.js                         6.29 kB │ gzip:   2.69 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Di9WRDUV.js                         6.40 kB │ gzip:   2.53 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CN1GVYUQ.js                         6.46 kB │ gzip:   2.71 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CPAcMRTi.js                         6.83 kB │ gzip:   3.21 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D42vftuN.js                         7.09 kB │ gzip:   2.86 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BP-WINyL.js                         7.25 kB │ gzip:   3.32 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/pc9hVSgC.js                         7.36 kB │ gzip:   2.95 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CeELip5u.js                         7.66 kB │ gzip:   2.95 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/9X7GlsQP.js                         7.91 kB │ gzip:   2.96 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BYFr0F-f.js                         7.91 kB │ gzip:   2.49 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B2AV6SxR.js                         8.01 kB │ gzip:   3.27 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DCHrMF_v.js                         8.08 kB │ gzip:   3.30 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/ilEQ5Rzb.js                         8.25 kB │ gzip:   3.48 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/yVJzOtc4.js                         8.28 kB │ gzip:   3.35 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DFayp-c4.js                         8.80 kB │ gzip:   3.73 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/XY3rVJm4.js                         8.97 kB │ gzip:   3.53 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CDylslV6.js                         9.01 kB │ gzip:   2.33 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Ch5Y1Mu-.js                         9.04 kB │ gzip:   3.11 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/8rsBmCam.js                         9.23 kB │ gzip:   3.92 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/6PpEI6JD.js                         9.25 kB │ gzip:   3.65 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CRwH-CiY.js                         9.28 kB │ gzip:   3.75 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/5LgrY_Bp.js                         9.33 kB │ gzip:   2.89 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D_IstVga.js                         9.54 kB │ gzip:   4.17 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BDyHrTmO.js                         9.74 kB │ gzip:   3.08 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D4fn9S5L.js                         9.74 kB │ gzip:   4.16 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/XSYrhnpl.js                         9.80 kB │ gzip:   3.68 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/r3lLyspg.js                         9.85 kB │ gzip:   3.47 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DGBnm1tr.js                         9.92 kB │ gzip:   3.57 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Bt9WtjdG.js                        10.03 kB │ gzip:   3.73 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CaiFpxse.js                        10.10 kB │ gzip:   3.46 kB
+
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/AWGkBqJa.js                        10.30 kB │ gzip:   4.21 kB
+[43m[30m WARN [39m[49m [33m[plugin builtin:vite-reporter] 
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DZA6iXBh.js                        10.88 kB │ gzip:   4.05 kB
+(!) Some chunks are larger than 500 kB after minification. Consider:
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CYmuXOVM.js                        10.88 kB │ gzip:   4.21 kB
+- Using dynamic import() to code-split the application
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/R5aM4k2y.js                        11.10 kB │ gzip:   4.21 kB
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B6K9sn3Q.js                        11.10 kB │ gzip:   4.29 kB
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Bw839KjQ.js                        11.40 kB │ gzip:   4.29 kB
+
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/mrFAHyKF.js                        11.43 kB │ gzip:   3.62 kB
+
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DhLr35Re.js                        11.86 kB │ gzip:   3.67 kB
+[43m[30m WARN [39m[49m [33m[33m[PLUGIN_TIMINGS] [0mJavaScript callbacks ran for 11.1s of this 13.1s build (85%).
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BVUPhCDD.js                        12.13 kB │ gzip:   4.04 kB
+The slowest callbacks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BasfCUV6.js                        12.13 kB │ gzip:   5.27 kB
+  - plugin vite:vue transform (16%, 2.0s, 375 calls)
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/X9NzCfkS.js                        12.79 kB │ gzip:   4.70 kB
+  - plugin vite-plugin-pwa load (12%, 1.6s, 1 call)
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Cts68hAE.js                        13.45 kB │ gzip:   4.55 kB
+  - plugin nuxt:imports-transform transform (11%, 1.5s, 3034 calls)
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Cm5WX9P2.js                        14.38 kB │ gzip:   5.07 kB
+  - plugin nuxt:virtual resolveId (9%, 1.1s, 8045 calls)
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Dpxvvgwp.js                        14.78 kB │ gzip:   5.17 kB
+  - plugin vite:css transform (8%, 1.1s, 13 calls)
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DNfFEG4Q.js                        16.09 kB │ gzip:   3.14 kB
+Additional callback time came from the callbacks below and from callbacks under 1s.
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/wz-_CcQe.js                        16.16 kB │ gzip:   5.88 kB
+2 callbacks are listed without a time. Their calls overlapped, so the time inside one call includes work from other calls. To find their cost, profile the build with [36mnode --cpu-prof[39m:
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B-v8z8OK.js                        16.26 kB │ gzip:   5.63 kB
+  - plugin nuxt:resolve-bare-imports resolveId (185 calls)
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BASrOS06.js                        16.60 kB │ gzip:   5.73 kB
+  - plugin nuxt:fonts:font-family-injection transform (13 calls)
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CoEXsrc5.js                        16.97 kB │ gzip:   5.36 kB
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CYs-V0Pq.js                        17.13 kB │ gzip:   5.53 kB
+[39m
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CIfxSxyJ.js                        17.73 kB │ gzip:   7.16 kB
+
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DRFJl8Wg.js                        18.47 kB │ gzip:   6.54 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/9p4tjyN4.js                        18.60 kB │ gzip:   6.85 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/gRtqKagW.js                        20.09 kB │ gzip:   6.42 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/485nqm1k.js                        20.84 kB │ gzip:   6.16 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/MI7L3NZ7.js                        21.03 kB │ gzip:   8.10 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D3QpVwCv.js                        22.25 kB │ gzip:   7.31 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DJim-Swh.js                        22.93 kB │ gzip:   5.27 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/C_biIixe.js                        23.94 kB │ gzip:   7.78 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BiGIhPbo.js                        24.03 kB │ gzip:   7.32 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/ZtFifNfP.js                        24.82 kB │ gzip:   7.77 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DyXgDXdM.js                        25.19 kB │ gzip:   7.00 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DFMW6f2i.js                        25.33 kB │ gzip:   6.72 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/D5Vo-zIZ.js                        25.98 kB │ gzip:   7.57 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CXz3_BSj.js                        26.11 kB │ gzip:   8.21 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DhSFGwif.js                        31.68 kB │ gzip:   9.36 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DvYciFJE.js                        31.85 kB │ gzip:   9.20 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BEGTcUOj.js                        34.21 kB │ gzip:  11.19 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DFzpHkUH.js                        35.08 kB │ gzip:  11.43 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DksgtSUR.js                        35.46 kB │ gzip:  13.16 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BRxt44hw.js                        36.40 kB │ gzip:  12.64 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/XziJWCtk.js                        38.51 kB │ gzip:  10.58 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DkKo0AxZ.js                        41.25 kB │ gzip:   8.18 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/0L-QgURc.js                        45.91 kB │ gzip:  15.07 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DlcYrcvc.js                        48.95 kB │ gzip:  14.24 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BB11imWj.js                        49.56 kB │ gzip:  15.74 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CwJtV7q0.js                        52.39 kB │ gzip:  15.02 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/_KAIGQBB.js                        55.42 kB │ gzip:  14.34 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B0cuyPNW.js                        61.04 kB │ gzip:  17.00 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/FnOn33Nx.js                        63.12 kB │ gzip:  15.14 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/Cw0tP1O4.js                        84.01 kB │ gzip:  23.95 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CrIjbCmc.js                        84.26 kB │ gzip:  32.52 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/eFUueyV0.js                       105.80 kB │ gzip:  30.03 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DMuFZnRX.js                       144.19 kB │ gzip:  45.49 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/5M48gfLw.js                       156.99 kB │ gzip:  52.55 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BTavtair.js                       173.39 kB │ gzip:  54.79 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/pEgkVG2i.js                       185.50 kB │ gzip:  40.26 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/BlaxKx6y.js                       207.46 kB │ gzip:  43.82 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/CryoRX_6.js                       315.01 kB │ gzip:  96.31 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/DD3NWjwa.js                       477.31 kB │ gzip: 125.10 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B7tM7DiW.js                       514.51 kB │ gzip:  70.08 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/B1bfbliq.js                       606.99 kB │ gzip: 155.70 kB
+node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt/C3Y5G2s_.js                     1,051.15 kB │ gzip: 311.86 kB
+
+● Bundling client (15.6s · 22.6s)
+[36mℹ[39m [32m✓ built in 13.09s[39m
+[32m✔[39m Client built in 13137ms
+● Bundling server
+[36mℹ[39m Building server...
+[36mℹ[39m [36mvite v8.3.8 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+[36mℹ[39m node_modules/.cache/nuxt/.nuxt/dist/server/styles.mjs  0.06 kB
+node_modules/.cache/nuxt/.nuxt/dist/server/server.mjs  0.21 kB │ map: 0.34 kB
+
+[36mℹ[39m [32m✓ built in 45ms[39m
+[32m✔[39m Server built in 104ms
+● Building Nitro server
+[90m[[90mnitro[90m][39m [32m✔[39m Generated public [36m.output/public[39m
+● Bundling Nitro server (6.57s · 29.3s)
+
+Duplicated imports "LoginStartResponse", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+PWA v1.3.0
+Duplicated imports "RegisterStartResponse", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+mode      generateSW
+Duplicated imports "PasskeyInfo", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+precache  257 entries (6461.86 KiB)
+files generated
+  ../.output/public/sw.js
+  ../.output/public/workbox-9c191d2f.js
+[90m[[90mnitro[90m][39m [36mℹ[39m Building Nuxt Nitro server (preset: [36mnode-server[39m, compatibility date: [36m2025-01-01[39m)
+Duplicated imports "LoginStartResponse", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+Duplicated imports "RegisterStartResponse", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+Duplicated imports "PasskeyInfo", the one from "D:/Applications/tm-hub/shared/types/webauthn.ts" has been ignored and "D:/Applications/tm-hub/server/types/webauthn.ts" is used
+● Bundling Nitro server (11.5s · 34.3s)
+● Bundling Nitro server (16.5s · 39.4s)
+● Bundling Nitro server (21.9s · 44.8s)
+● Bundling Nitro server (27.2s · 50.0s)
+● Bundling Nitro server (32.5s · 55.3s)
+● Bundling Nitro server (37.5s · 1m 00s)
+● Bundling Nitro server (45.3s · 1m 08s)
+[90m[[90mnitro[90m][39m [32m✔[39m Nuxt Nitro server built
+[90m  ├─ .output/server/chunks/_/cloudinary.mjs (1.89 kB)[39m[90m (798 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/collector.mjs (3.65 kB)[39m[90m (1.34 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/config.mjs (2.21 kB)[39m[90m (930 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/credentials.mjs (1.81 kB)[39m[90m (739 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/device-limit.mjs (3.37 kB)[39m[90m (1.19 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/device-registry.mjs (15 kB)[39m[90m (3.36 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/email.mjs (9.8 kB)[39m[90m (2.96 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/error-template.mjs (4.36 kB)[39m[90m (1.7 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/gateway.mjs (47 kB)[39m[90m (9.3 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/googleAccess.mjs (2.78 kB)[39m[90m (1 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/mongo.mjs (647 B)[39m[90m (341 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/nitro.mjs (676 kB)[39m[90m (148 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/parse.mjs (2.3 kB)[39m[90m (884 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/registry.mjs (45.7 kB)[39m[90m (9.07 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/relay-policy.mjs (1.07 kB)[39m[90m (488 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/relay.mjs (7.87 kB)[39m[90m (2.37 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/render.mjs (1.54 kB)[39m[90m (619 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/service.mjs (55 kB)[39m[90m (12.2 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service10.mjs (6.54 kB)[39m[90m (1.67 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service11.mjs (14.3 kB)[39m[90m (3.88 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service12.mjs (7.42 kB)[39m[90m (1.71 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service2.mjs (25.9 kB)[39m[90m (5.53 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service3.mjs (12.8 kB)[39m[90m (2.75 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service4.mjs (557 B)[39m[90m (329 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/service5.mjs (10.9 kB)[39m[90m (2.55 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service6.mjs (10.8 kB)[39m[90m (2.33 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service7.mjs (5.56 kB)[39m[90m (1.72 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service8.mjs (19.1 kB)[39m[90m (4.46 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/service9.mjs (12.3 kB)[39m[90m (3.08 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/sheets.mjs (1.07 kB)[39m[90m (505 B gzip)[39m
+[90m  ├─ .output/server/chunks/_/store.mjs (13 kB)[39m[90m (3.16 kB gzip)[39m
+[90m  ├─ .output/server/chunks/_/xlsx.mjs (1.33 MB)[39m[90m (392 kB gzip)[39m
+[90m  ├─ .output/server/chunks/raw/35552639.mjs (148 kB)[39m[90m (40.5 kB gzip)[39m
+[90m  ├─ .output/server/chunks/raw/d013bc5d.mjs (126 kB)[39m[90m (37.2 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/health.get.mjs (2.61 kB)[39m[90m (1.02 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/icons.get.mjs (5.35 MB)[39m[90m (1.99 MB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/connections/_cid_.delete.mjs (2.21 kB)[39m[90m (815 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/connections/_cid_.patch.mjs (4.48 kB)[39m[90m (1.46 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/connections/_cid/key.get.mjs (2.62 kB)[39m[90m (965 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/connections/manual.post.mjs (3.16 kB)[39m[90m (1.11 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/discover.post.mjs (5.52 kB)[39m[90m (1.76 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/index.delete.mjs (2.41 kB)[39m[90m (942 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/index.get.mjs (1.6 kB)[39m[90m (680 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/index.post.mjs (4.14 kB)[39m[90m (1.32 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/index2.get.mjs (2.73 kB)[39m[90m (1.05 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/index2.post.mjs (3.35 kB)[39m[90m (1.15 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/index3.get.mjs (2.08 kB)[39m[90m (833 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/index3.post.mjs (2.49 kB)[39m[90m (918 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/models/_mid_.delete.mjs (2.44 kB)[39m[90m (890 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/models/_mid_.patch.mjs (2.73 kB)[39m[90m (982 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/provider-presets.get.mjs (2.03 kB)[39m[90m (870 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/providers/export.get.mjs (3.62 kB)[39m[90m (1.4 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/relay/catalog.get.mjs (4.28 kB)[39m[90m (1.68 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/ai/relay/chat.post.mjs (7.78 kB)[39m[90m (2.41 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/configs.get.mjs (1.42 kB)[39m[90m (634 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/configs.post.mjs (1.89 kB)[39m[90m (808 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/configs/_key_.delete.mjs (1.83 kB)[39m[90m (767 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/configs/_key_.get.mjs (1.54 kB)[39m[90m (650 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/configs/_key_.put.mjs (2.22 kB)[39m[90m (902 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/configs/export.get.mjs (3.09 kB)[39m[90m (1.25 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/configs/public.get.mjs (1.14 kB)[39m[90m (517 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/connections/_provider/stock-search.post.mjs (5.36 kB)[39m[90m (1.88 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/connections/index.delete.mjs (2.13 kB)[39m[90m (803 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/connections/manual.post.mjs (2.79 kB)[39m[90m (1 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/connections/quick.post.mjs (2.73 kB)[39m[90m (1.04 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/connections/test.post.mjs (2.48 kB)[39m[90m (954 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/docs.get.mjs (1.7 kB)[39m[90m (756 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/_module_.post.mjs (2.26 kB)[39m[90m (916 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/index.get.mjs (2.54 kB)[39m[90m (1 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/index.post.mjs (2.71 kB)[39m[90m (963 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/index2.get.mjs (2.17 kB)[39m[90m (859 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/jobs/_jid_.delete.mjs (1.99 kB)[39m[90m (751 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/jobs/_jid_.get.mjs (1.9 kB)[39m[90m (724 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/jobs/_jid/download.get.mjs (2.54 kB)[39m[90m (918 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/templates/_tid_.delete.mjs (2.3 kB)[39m[90m (885 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/export/templates/_tid_.put.mjs (2.42 kB)[39m[90m (835 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/execute.post.mjs (4.21 kB)[39m[90m (1.42 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/index.get.mjs (2.35 kB)[39m[90m (999 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/index.post.mjs (2.75 kB)[39m[90m (1.01 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/index2.get.mjs (2.07 kB)[39m[90m (880 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/index2.post.mjs (2.71 kB)[39m[90m (1.11 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/index3.get.mjs (2.38 kB)[39m[90m (1.02 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/jobs/_jid_.delete.mjs (2.53 kB)[39m[90m (1.01 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/jobs/_jid_.get.mjs (2.05 kB)[39m[90m (836 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/jobs/_jid/download.get.mjs (2.41 kB)[39m[90m (957 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/preview.post.mjs (3.31 kB)[39m[90m (1.15 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/run.post.mjs (3.58 kB)[39m[90m (1.33 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/schedule.post.mjs (3.93 kB)[39m[90m (1.31 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/sheets.get.mjs (3.18 kB)[39m[90m (1.14 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/stats.get.mjs (1.54 kB)[39m[90m (664 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/targets/_target_.get.mjs (1.9 kB)[39m[90m (750 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/templates/_tid_.delete.mjs (2.51 kB)[39m[90m (917 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/templates/_tid_.get.mjs (2.07 kB)[39m[90m (832 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/templates/_tid_.put.mjs (3.09 kB)[39m[90m (1.11 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/import/templates/_tid/download.get.mjs (2.44 kB)[39m[90m (973 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index.delete.mjs (2.16 kB)[39m[90m (927 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index.get.mjs (1.78 kB)[39m[90m (765 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index.post.mjs (2.02 kB)[39m[90m (840 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index.put.mjs (1.88 kB)[39m[90m (809 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index2.delete.mjs (2.64 kB)[39m[90m (1.04 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index2.get.mjs (2.04 kB)[39m[90m (827 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index2.post.mjs (4.49 kB)[39m[90m (1.66 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index2.put.mjs (2.14 kB)[39m[90m (918 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index3.delete.mjs (2.7 kB)[39m[90m (1.02 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index3.get.mjs (1.96 kB)[39m[90m (816 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index3.post.mjs (3.14 kB)[39m[90m (1.21 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index3.put.mjs (4.46 kB)[39m[90m (1.59 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index4.delete.mjs (2.75 kB)[39m[90m (1.08 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index4.get.mjs (1.52 kB)[39m[90m (665 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index4.post.mjs (4.75 kB)[39m[90m (1.54 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index4.put.mjs (3.45 kB)[39m[90m (1.32 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index5.delete.mjs (2.39 kB)[39m[90m (1.01 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index5.get.mjs (2.13 kB)[39m[90m (922 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index5.put.mjs (3.78 kB)[39m[90m (1.4 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index6.delete.mjs (2.47 kB)[39m[90m (1 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index6.get.mjs (1.46 kB)[39m[90m (623 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index7.get.mjs (2.23 kB)[39m[90m (965 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index8.get.mjs (2.43 kB)[39m[90m (1.05 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/index9.get.mjs (3.28 kB)[39m[90m (1.25 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/analytics/campaigns.get.mjs (1.73 kB)[39m[90m (711 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/analytics/events.get.mjs (2.12 kB)[39m[90m (818 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/analytics/export.get.mjs (1.92 kB)[39m[90m (810 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/analytics/summary.get.mjs (1.73 kB)[39m[90m (713 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/analytics/timeseries.get.mjs (1.79 kB)[39m[90m (735 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/analytics/top-domains.get.mjs (1.8 kB)[39m[90m (738 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/analytics/top-templates.get.mjs (1.8 kB)[39m[90m (738 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/inbox/index.get.mjs (2.43 kB)[39m[90m (962 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/inbox/messages/_mid_.get.mjs (1.9 kB)[39m[90m (709 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/inbox/messages/_mid/attachments/_aid_.get.mjs (2.57 kB)[39m[90m (960 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/inbox/messages/_mid/labels.post.mjs (2.72 kB)[39m[90m (1 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/inbox/messages/_mid/trash.post.mjs (2.37 kB)[39m[90m (896 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/inbox/messages/send.post.mjs (2.52 kB)[39m[90m (917 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/inbox/profile.get.mjs (2.2 kB)[39m[90m (782 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/inbox/threads/_tid_.get.mjs (1.99 kB)[39m[90m (742 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/index.get.mjs (2.06 kB)[39m[90m (882 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/index.post.mjs (2.74 kB)[39m[90m (1.02 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/index2.get.mjs (1.95 kB)[39m[90m (769 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/index2.post.mjs (2.06 kB)[39m[90m (864 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/jobs/_jobId_.delete.mjs (1.6 kB)[39m[90m (677 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/jobs/_jobId_.get.mjs (2.08 kB)[39m[90m (852 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/providers.get.mjs (1.42 kB)[39m[90m (599 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/schedule.post.mjs (4.02 kB)[39m[90m (1.4 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/send.post.mjs (3.25 kB)[39m[90m (1.12 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/stats.get.mjs (1.4 kB)[39m[90m (594 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/templates/_templateId_.delete.mjs (1.84 kB)[39m[90m (723 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/templates/_templateId_.get.mjs (1.76 kB)[39m[90m (706 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/templates/_templateId_.put.mjs (1.93 kB)[39m[90m (762 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/templates/_templateId/archive.post.mjs (1.82 kB)[39m[90m (718 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/templates/_templateId/clone.post.mjs (1.82 kB)[39m[90m (725 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/templates/_templateId/preview.post.mjs (2.12 kB)[39m[90m (809 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/templates/_templateId/publish.post.mjs (1.83 kB)[39m[90m (719 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/templates/by-key/_key_.get.mjs (1.8 kB)[39m[90m (740 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/mail/test.post.mjs (4.05 kB)[39m[90m (1.58 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/media/export.get.mjs (2.7 kB)[39m[90m (1.12 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/media/index.delete.mjs (2.46 kB)[39m[90m (996 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/media/index.get.mjs (2.3 kB)[39m[90m (913 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/media/index.post.mjs (2.34 kB)[39m[90m (941 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/media/index2.delete.mjs (2.5 kB)[39m[90m (1.01 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/media/index2.get.mjs (2.31 kB)[39m[90m (965 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/media/resources/rename.post.mjs (2.76 kB)[39m[90m (1.05 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/media/signature.post.mjs (2.13 kB)[39m[90m (889 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/notifications/_notifyId/read.post.mjs (2.07 kB)[39m[90m (858 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/notifications/export.get.mjs (2.72 kB)[39m[90m (1.12 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/notifications/read-all.post.mjs (1.98 kB)[39m[90m (839 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/notifications/send.post.mjs (6.45 kB)[39m[90m (2.16 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/notifications/subscribe.post.mjs (2.66 kB)[39m[90m (1.09 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/notifications/unsubscribe.post.mjs (2.65 kB)[39m[90m (1.02 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/permissions/_pid_.delete.mjs (1.78 kB)[39m[90m (730 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/permissions/_pid_.get.mjs (1.57 kB)[39m[90m (640 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/permissions/_pid_.put.mjs (2.15 kB)[39m[90m (889 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/permissions/check.post.mjs (1.83 kB)[39m[90m (733 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/permissions/matrix.get.mjs (1.46 kB)[39m[90m (622 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/roles/_rid/index.get.mjs (2.11 kB)[39m[90m (844 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/roles/_rid/index.post.mjs (2.09 kB)[39m[90m (839 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/roles/_rid/permissions/_pid_.delete.mjs (1.89 kB)[39m[90m (773 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/rotate-secret.post.mjs (2.28 kB)[39m[90m (962 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/routes/reorder.post.mjs (3.26 kB)[39m[90m (1.23 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/seed-status.get.mjs (2.37 kB)[39m[90m (979 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/seed.post.mjs (5.03 kB)[39m[90m (1.63 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/connections.get.mjs (1.41 kB)[39m[90m (546 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/index.delete.mjs (2.02 kB)[39m[90m (764 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/index.get.mjs (1.92 kB)[39m[90m (758 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/index.post.mjs (2.02 kB)[39m[90m (765 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/index2.get.mjs (1.92 kB)[39m[90m (761 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/objects/_objectId/copy.post.mjs (2.45 kB)[39m[90m (882 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/objects/_objectId/download-grant.post.mjs (1.74 kB)[39m[90m (683 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/objects/index.delete.mjs (1.69 kB)[39m[90m (674 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/objects/index.get.mjs (1.68 kB)[39m[90m (673 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/uploads/_uploadId/abort.post.mjs (1.7 kB)[39m[90m (670 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/uploads/_uploadId/complete.post.mjs (1.71 kB)[39m[90m (672 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/storage/uploads/initiate.post.mjs (2.7 kB)[39m[90m (944 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/index.get.mjs (1.7 kB)[39m[90m (703 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/index.post.mjs (2.68 kB)[39m[90m (1.02 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/index2.get.mjs (3.18 kB)[39m[90m (1.26 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/index3.get.mjs (2.31 kB)[39m[90m (916 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/password.post.mjs (4.1 kB)[39m[90m (1.47 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/permissions/_pid_.delete.mjs (2.08 kB)[39m[90m (842 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/sessions/_sid_.delete.mjs (3.12 kB)[39m[90m (1.18 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/user-devices/index.delete.mjs (2.08 kB)[39m[90m (815 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/_uid/user-devices/index.patch.mjs (2.5 kB)[39m[90m (948 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/_id/users/export.get.mjs (2.53 kB)[39m[90m (1.08 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/index.get.mjs (2.7 kB)[39m[90m (1.09 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/index.patch.mjs (5.85 kB)[39m[90m (1.97 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/apps/reorder.post.mjs (2.85 kB)[39m[90m (1.14 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/device/approve.post.mjs (1.32 kB)[39m[90m (570 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/device/authorize.post.mjs (2.36 kB)[39m[90m (1.03 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/device/token.post.mjs (2.42 kB)[39m[90m (963 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/devices/_deviceId/rotate.post.mjs (1.47 kB)[39m[90m (652 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/devices/index.delete.mjs (1.41 kB)[39m[90m (620 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/forgot-password.post.mjs (3.32 kB)[39m[90m (1.24 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/index.delete.mjs (2.11 kB)[39m[90m (912 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/index.get.mjs (1.36 kB)[39m[90m (561 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/index2.get.mjs (2.24 kB)[39m[90m (991 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/index3.get.mjs (1.28 kB)[39m[90m (544 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/introspect.post.mjs (1.76 kB)[39m[90m (738 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/jwks.get.mjs (1.16 kB)[39m[90m (531 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/login.post.mjs (4.85 kB)[39m[90m (1.65 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/logout.post.mjs (1.58 kB)[39m[90m (702 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/me.get.mjs (2.75 kB)[39m[90m (1.11 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/me.put.mjs (2.54 kB)[39m[90m (1.02 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/me/password.put.mjs (2.67 kB)[39m[90m (1.02 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/oauth/_provider/callback.get.mjs (5.23 kB)[39m[90m (1.86 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/oauth/_provider/start.post.mjs (3.04 kB)[39m[90m (1.12 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/oauth/link.post.mjs (4.13 kB)[39m[90m (1.39 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/oauth/providers.get.mjs (1.7 kB)[39m[90m (699 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/passkey/delete.delete.mjs (1.8 kB)[39m[90m (744 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/passkey/list.get.mjs (1.46 kB)[39m[90m (615 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/passkey/login/finish.post.mjs (6.12 kB)[39m[90m (2 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/passkey/login/start.post.mjs (1.6 kB)[39m[90m (704 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/passkey/register/finish.post.mjs (1.88 kB)[39m[90m (788 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/passkey/register/start.post.mjs (1.85 kB)[39m[90m (783 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/permissions.get.mjs (1.15 kB)[39m[90m (485 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/refresh.post.mjs (6.3 kB)[39m[90m (1.91 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/register.post.mjs (5.53 kB)[39m[90m (1.85 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/reset-password.post.mjs (4.08 kB)[39m[90m (1.4 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/routes.get.mjs (3.23 kB)[39m[90m (1.27 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/totp/disable.post.mjs (2.24 kB)[39m[90m (944 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/totp/login.post.mjs (4.61 kB)[39m[90m (1.57 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/totp/setup.post.mjs (2.09 kB)[39m[90m (896 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/totp/verify.post.mjs (2.27 kB)[39m[90m (968 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/user-devices/index.delete.mjs (1.64 kB)[39m[90m (682 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/user-devices/index.get.mjs (1.37 kB)[39m[90m (595 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/auth/user-devices/index.patch.mjs (1.47 kB)[39m[90m (637 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/chat/conversations/_id_.delete.mjs (2.09 kB)[39m[90m (811 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/chat/conversations/_id_.get.mjs (2.6 kB)[39m[90m (1.03 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/chat/conversations/_id_.patch.mjs (3.16 kB)[39m[90m (1.07 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/chat/index.get.mjs (1.74 kB)[39m[90m (727 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/chat/index.post.mjs (2.01 kB)[39m[90m (800 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/chat/message.post.mjs (4.19 kB)[39m[90m (1.46 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/chat/models.get.mjs (1.73 kB)[39m[90m (724 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/configs/public.get.mjs (1.61 kB)[39m[90m (740 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/content/_id_.delete.mjs (1.7 kB)[39m[90m (680 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/content/_id_.get.mjs (1.56 kB)[39m[90m (635 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/content/_id_.patch.mjs (2.58 kB)[39m[90m (935 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/content/public.get.mjs (3.97 kB)[39m[90m (1.47 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/content/seed-docs.post.mjs (1.59 kB)[39m[90m (679 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/health.get.mjs (1.58 kB)[39m[90m (731 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/index.delete.mjs (2.85 kB)[39m[90m (1.1 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/index.get.mjs (4.31 kB)[39m[90m (1.64 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/index.post.mjs (6.54 kB)[39m[90m (2.4 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/index2.get.mjs (1.98 kB)[39m[90m (748 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/index2.post.mjs (2 kB)[39m[90m (799 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/mail/webhooks/brevo.post.mjs (4.12 kB)[39m[90m (1.56 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/mail/webhooks/mailgun.post.mjs (4.6 kB)[39m[90m (1.66 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/mail/webhooks/postmark.post.mjs (4.22 kB)[39m[90m (1.59 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/mail/webhooks/resend.post.mjs (4.96 kB)[39m[90m (1.83 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/mail/webhooks/sendgrid.post.mjs (5.23 kB)[39m[90m (1.95 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/mail/webhooks/ses.post.mjs (5.37 kB)[39m[90m (1.9 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/oauth/_provider/auth.post.mjs (3.34 kB)[39m[90m (1.32 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/oauth/_provider/callback.get.mjs (6.21 kB)[39m[90m (2.32 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/tenants.mjs (2.35 kB)[39m[90m (934 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/tenants/_tenantId_.mjs (3.51 kB)[39m[90m (1.19 kB gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/tenants/_tenantId/apps.get.mjs (1.4 kB)[39m[90m (602 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/api/v1/tenants/_tenantId/sites.mjs (2.37 kB)[39m[90m (909 B gzip)[39m
+[90m  ├─ .output/server/chunks/routes/renderer.mjs (22.2 kB)[39m[90m (7.53 kB gzip)[39m
+[90m  ├─ .output/server/chunks/virtual/entry.mjs (217 B)[39m[90m (182 B gzip)[39m
+[90m  ├─ .output/server/chunks/virtual/precomputed.mjs (300 kB)[39m[90m (21.4 kB gzip)[39m
+[90m  ├─ .output/server/index.mjs (2.21 kB)[39m[90m (931 B gzip)[39m
+[90m  └─ .output/server/package.json (7.87 kB)[39m[90m (2.5 kB gzip)[39m
+[36mΣ Total size:[39m 57.5 MB (18.2 MB gzip)
+[90m[[90m@nuxt/image[90m][39m [36mℹ[39m [36msharp[39m binaries have been included in your build for [36mwin32-x64[39m. Make sure you deploy to the same architecture.
+[90m[[90mnitro[90m][39m [32m✔[39m You can preview this build using [36mnode .output/server/index.mjs[39m
+config 696ms · modules 2.69s · app 2.10s · types 1.55s · client 15.6s · server 108ms · nitro 48.9s
+◆ ✨ Build complete in 1m 11s!

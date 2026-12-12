@@ -1,0 +1,14 @@
+[bot-runtime] embedded supervisor enabled (nonce=embedded-8508, interval=15s)
+[process-guard:prod] installed (pid=8508, dev=false)
+Listening on http://127.0.0.1:4101
+[service-supervisor] embedded driver enabled (interval=5s registry=builtin adopted=0 recovered=9 autostart=0 of 14 owned service(s))
+[ai-agent-runtime] embedded AI agent runtime enabled (interval=30s)
+[ai-review-runtime] embedded AI continuous review runtime enabled (interval=300s)
+2026-12-12T03:51:16.114Z [worker] funding instance=si_af525dea-686f-4c89-8ef1-a8f179730777 pid=14648 interval=900000ms generation=3
+2026-12-12T03:51:16.115Z [worker] scanner instance=si_d4ab03cb-0a06-453c-96df-b62f1d7241f7 pid=23912 interval=900000ms generation=2
+2026-12-12T03:51:16.134Z [worker] news instance=si_3cfa47a4-a180-411a-aa1a-87732fe1cbd6 pid=11292 interval=600000ms generation=2
+2026-12-12T03:51:16.134Z [worker] liquidation instance=si_51e4bd0d-1c5d-450f-b58e-0a19b18d51a6 pid=22156 interval=900000ms generation=2
+2026-12-12T03:51:16.141Z [worker] crossScan instance=si_78d73c6f-d632-4ff5-9e34-4c380e5a8736 pid=23900 interval=14400000ms generation=2
+2026-12-12T03:51:16.151Z [worker] macro instance=si_c3f31f38-1d72-4b76-87d7-e46539bf3860 pid=15456 interval=21600000ms generation=2
+2026-12-12T03:51:16.162Z [worker] reconcile instance=si_f71ac0b4-c1e7-4071-a72e-d303d5e6a045 pid=33692 interval=21600000ms generation=2
+2026-12-12T03:51:16.175Z [worker] signals instance=si_73528601-8608-4292-9bdf-1471eed794f9 pid=32724 interval=60000ms generation=3
