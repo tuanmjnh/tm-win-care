@@ -11,4 +11,6 @@ Backups/*/
 dist/*.zip
 .vscode/
 .idea/
-CMD CLI/logs/
+CMD-CLI/logs
+CMD-CLI/running-pids.json
+CMD-CLI/apps-registry.json
