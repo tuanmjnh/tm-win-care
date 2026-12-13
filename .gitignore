@@ -11,3 +11,4 @@ Backups/*/
 dist/*.zip
 .vscode/
 .idea/
+CMD CLI/logs/
